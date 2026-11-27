@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to **RoomSnap** (`room-snap`) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.2] - 2026-11-27
+
+### Added
+- Initial public HACS & Home Assistant Marketplace release of **RoomSnap** (`room-snap`, `type: custom:room-snap`).
+- Pure-SVG 2.5D isometric wireframe floorplan and isolated single-room (`target_room`) spatial dashboard scaling up to multi-story homes (`target_floor`, `default_view_mode: "exploded"`, double-height `spans_two_floors` `Open to Below` rooms, and rectilinear `UP`/`DN` staircases).
+- In-card **Spatial Build Mode** with left-side **Parts Box** (`Room (Rect)`, `Room ("L")`, `Room ("T")`, `Stairs`, `Door`, `Window`, `Control Panel`, and unplaced Home Assistant Areas), live Red/Green grid & wall snap validation, `Lock Zoom` framing, open-passage hidden walls, and Undo/Redo/Cancel safety.
+- Dual-sensor architectural doorways (`door_entity` + `lock_entity`), dual-sensor windows (`window_entity` + motorized `shade_entity` `%` louver drop), independent Temp & Humidity floorplate climate pills, live Home Assistant MDI vector icon extraction, and 6-surface entity attachment (`ceiling`, `wall_n`, `wall_e`, `wall_s`, `wall_w`, `floor`) with per-surface alignment and `↑`/`↓` ordering.
+- Singleton 4-corner **Control Panel** quick-access HUD (`top-left`, `top-right`, `bottom-left`, `bottom-right`) with room selector, minimize-to-icon toggle, and panel-only entity ordering/visibility.
+- Role-based non-admin read-only display protection (`hass.user.is_admin`), `Save & Lock` kiosk mode, 2-step deadbolt/garage confirmation, 1-click cross-dashboard blueprint sync, and portable YAML/JSON config export in `<room-snap-editor>`.
+- 100% self-contained single-file ES module with zero `input_*` helper dependencies, dual-mode persistence (`lovelace/config/save` + `localStorage` fallback), zero-lag `<hui-card-picker>` static preview, Sections grid sizing (`getGridOptions()`), and full-screen Panel & Google Cast support.

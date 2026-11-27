@@ -1,0 +1,57 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-bundle:
+    name: Bundle Syntax & Manifest Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check ES module syntax & HACS manifest
+        run: |
+          node --check --input-type=module < "room-snap.js"
+          node -e '
+            const fs = require("node:fs");
+            const hacs = JSON.parse(fs.readFileSync("hacs.json", "utf8"));
+            if (!hacs.name || hacs.filename !== "room-snap.js" || hacs.content_in_root !== true) {
+              throw new Error("Invalid hacs.json configuration: " + JSON.stringify(hacs));
+            }
+            if (!fs.existsSync("LICENSE")) {
+              throw new Error("Missing LICENSE file");
+            }
+            const readme = fs.readFileSync("README.md", "utf8");
+            const imgs = [...readme.matchAll(/!\[[^\]]*\]\((\.\/[^)]+)\)/g)].map((m) => m[1]);
+            if (imgs.length === 0) {
+              throw new Error("README.md must embed at least one local preview image for HACS");
+            }
+            for (const rel of imgs) {
+              if (!fs.existsSync(rel)) {
+                throw new Error("Broken image reference in README.md: " + rel);
+              }
+            }
+          '
+
+  validate-hacs:
+    name: HACS Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: HACS validation
+        uses: hacs/action@main
+        with:
+          category: "plugin"
