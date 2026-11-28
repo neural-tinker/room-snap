@@ -2,23 +2,23 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Pending%20Approval%20(Custom%20Repo)-f59e0b.svg?style=flat-square)](https://www.hacs.xyz/)
 [![Zero Helpers](https://img.shields.io/badge/Home%20Assistant-Zero%20Helpers-18BCF2.svg?style=flat-square)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-v1.0.2-10b981.svg?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v1.0.3-10b981.svg?style=flat-square)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 
 Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.
 
-![RoomSnap Feature Story](./dist/room-snap-story.gif)
+![RoomSnap Feature Story](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/room-snap-story.gif)
 
-> **High-Resolution Video:** Watch or download the full 60fps/30fps H.264 showcase at [`./dist/room-snap-story.mp4`](./dist/room-snap-story.mp4).
+> **Full Live-Action Walkthrough Video:** Watch simulated clicks, live control adjustments, and interactive transitions in [`room-snap-story.mp4`](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/room-snap-story.mp4).
 
 ---
 
 ## Highlights
 
 - **Scales from Single-Room Tablet (`target_room`) to Multi-Story Home (`target_floor` / `"all"`):** Bootstraps automatically from Home Assistant **Floors**, **Areas**, **Devices**, and **Entities**—supporting isolated single-room views with projected shared doorways, interactive floor tabs, and **2-Story Exploded Isometric Stack** views (`spans_two_floors` `Open to Below` volumes + rectilinear `UP`/`DN` staircases).
-- **In-Card Spatial Build Mode (Zero CAD or External Tools):** Snap **Rectangular**, **`"L"`-Shaped**, and **`"T"`-Shaped** rooms, **Stairs**, **Doors** (dual contact + deadbolt lock sensors), **Windows** (dual contact + motorized shade `%` louver drop), open-passage hidden walls, and 6-surface entity pins (`Ceiling`, `N/E/S/W Walls`, `Floor`) with live **Red / Green** snap validation, `Lock Zoom` framing, and Undo/Redo safety.
-- **Stationary Corner `"Control Panel"` HUD & Kiosk Safety:** Optional singleton 4-corner quick-access HUD (`control_panel`) with room switcher or single-room short-name medallions, automatic non-admin read-only protection (`hass.user.is_admin`), 2-step deadbolt/garage confirmation, 1-click cross-dashboard blueprint sync, and YAML/JSON config export.
-- **100% Self-Contained (Zero Helpers), Dual-Mode Persistence & Cast Ready:** Single-file ES module (`room-snap.js`) with zero `input_*` helper dependencies, `<room-snap-editor>` in both HA Edit Mode and the **Live Settings Gear** drawer (`lovelace/config/save` + `localStorage` fallback), zero-lag `<hui-card-picker>` static preview, 12-column Sections sizing, and full-screen Panel & Google Cast scaling.
+- **In-Card Spatial Build Mode (Zero CAD or External Tools):** Snap **Rectangular**, **`"L"`-Shaped**, and **`"T"`-Shaped** rooms, **Stairs**, **Doors** (dual contact + deadbolt lock sensors), **Windows** (dual contact + motorized shade `%` louver drop), open-passage hidden walls, and 6-surface entity pins (`Ceiling`, `N/E/S/W Walls`, `Floor`) with live **Red / Green** snap validation, `Lock Zoom` framing, Scene/Script/Entity lookup, and Undo/Redo safety.
+- **Stationary Corner `"Control Panel"` HUD & Kiosk Safety:** Optional singleton 4-corner quick-access HUD (`control_panel`) with room switcher or single-room short-name medallions, automatic non-admin read-only protection (`hass.user.is_admin`), 2-step deadbolt/garage confirmation, 1-click read-only cross-dashboard blueprint copy (`Copy Layout Into This Card`), and YAML/JSON config export.
+- **100% Self-Contained (Zero Helpers), Safe Card-Owned Persistence & Cast Ready:** Single-file ES module (`room-snap.js`) with zero `input_*` helper dependencies, `<room-snap-editor>` in HA Edit Mode (`config-changed`) and the **Live Settings Gear** drawer (`room_snap_card_<card_id>` frontend storage + `localStorage` fallback with `0` `lovelace/config/save` dashboard rewrites), zero-lag `<hui-card-picker>` static preview, 12-column Sections sizing, and full-screen Panel & Google Cast scaling.
 
 ---
 
@@ -26,33 +26,33 @@ Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboar
 
 ### 1. 2.5D Isometric Floorplan & Corner Control Panel
 
-Zero-helper 2.5D isometric home floorplan featuring L-shaped rooms, open-passage archways, dual contact/deadbolt doors, motorized window shades, climate pills, warm ambient room glow, and the stationary corner Control Panel.
+Zero-helper 2.5D isometric home floorplan featuring L-shaped rooms, open-passage archways, dual contact/deadbolt doors, motorized window shades, Temp & Humidity climate pills, warm ambient room glow, and the stationary corner Control Panel.
 
-![2.5D Isometric Floorplan & Corner Control Panel](./dist/01-hero-overview.png)
+![2.5D Isometric Floorplan & Corner Control Panel](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/01-hero-overview.png)
 
-### 2. Multi-Story Exploded Stack & Live State Response
+### 2. Spatial Build Mode, Parts Box & Room Entity Inspector
 
-Simultaneous 2-story exploded isometric stack displaying Main Floor and Second Floor (`Open to Below` vaulted Living Room with 2nd-floor clerestory shades, `UP`/`DN` staircases, Reading Loft, and Primary Suite) reacting live to evening lighting and HVAC states.
+In-card Spatial Build Mode unveiling the Left Parts Box (`Room (Rect)`, `Room ("L")`, `Room ("T")`, `Stairs`, `Door`, `Window`, `Control Panel`, and unplaced HA Areas), isometric reference grid + `N/S/E/W` compass, `Lock Zoom` framing, and the Right Room Detail Inspector with live Scene/Entity lookup and per-surface pin ordering.
 
-![Multi-Story Exploded Stack & Live State Response](./dist/02-exploded-multistory-stack.png)
+![Spatial Build Mode, Parts Box & Room Entity Inspector](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/02-spatial-build-inspector.png)
 
-### 3. Single-Room Tablet View & Quick Control HUD
+### 3. Single-Room Tablet View & 2-Step Deadbolt Guard
 
-Lock any card instance to a single Home Assistant Area (`target_room: "living_room"`) for bedside or room-subview tablets with auto-framed room bounds, projected shared doorways & open passages, and 1-tap room medallions in the corner Control Panel.
+Lock any card instance to a single Home Assistant Area (`target_room: "living_room"`) for bedside or room-subview tablets with projected shared doorways & open passages, motorized shade louver drop, single-room Control Panel medallions, and 2-step confirmation before unlocking deadbolts.
 
-![Single-Room Tablet View & Quick Control HUD](./dist/03-single-room-tablet-focus.png)
+![Single-Room Tablet View & 2-Step Deadbolt Guard](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/03-single-room-kiosk-guard.png)
 
-### 4. Live 60fps Settings Gear Drawer & Blueprint Export
+### 4. Live 60fps Settings Gear Drawer & Safe Persistence
 
-High-contrast in-card visual editor (`<room-snap-editor>`) with Spatial Build Mode launcher, wall height & cutaway opacity sliders, tap/hold action controls, 1-click cross-dashboard blueprint sync, and YAML/JSON config export.
+High-contrast in-card visual editor (`<room-snap-editor>`) with Spatial Build Mode launcher, real Floor/Area selectors, live 60fps wall height & cutaway opacity sliders, 1-click read-only blueprint copy, YAML/JSON config export, and safe card-owned persistence (`0` dashboard rewrites).
 
-![Live 60fps Settings Gear Drawer & Blueprint Export](./dist/04-live-settings-drawer.png)
+![Live 60fps Settings Gear Drawer & Safe Persistence](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/04-live-settings-drawer.png)
 
-### 5. Full-Screen Wall Panel & Google Cast Kiosk Display
+### 5. Full-Screen 2-Story Exploded Panel & Google Cast Display
 
-Automatic edge-to-edge full-viewport layout in Home Assistant Panel views and Google Cast receivers (`enable_build_button: false`), framing the multi-story residence alongside the docked corner Control Panel.
+Automatic edge-to-edge full-viewport layout in Home Assistant Panel views and Google Cast receivers (`default_view_mode: "exploded"`), framing both Main Floor and Upper Level (`Open to Below` vaulted Living Room, `UP`/`DN` staircases, Reading Loft, and Primary Suite) alongside the docked corner Control Panel.
 
-![Full-Screen Wall Panel & Google Cast Kiosk Display](./dist/05-fullscreen-panel-cast.png)
+![Full-Screen 2-Story Exploded Panel & Google Cast Display](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/05-fullscreen-panel-cast.png)
 
 ---
 
@@ -62,17 +62,17 @@ Automatic edge-to-edge full-viewport layout in Home Assistant Panel views and Go
 
 1. Download `room-snap.js` from the [latest release](https://github.com/neural-tinker/room-snap/releases/latest) and copy it to `<config>/www/community/room-snap/room-snap.js`.
 2. In Home Assistant, go to **Settings → Dashboards → ⋮ (top right) → Resources** and add:
-   - **URL:** `/local/community/room-snap/room-snap.js?v=1.0.2`
+   - **URL:** `/local/community/room-snap/room-snap.js?v=1.0.3`
    - **Resource type:** `JavaScript Module`
 
 ### Option 2: HACS / Home Assistant Marketplace — Custom Repository *(Pending Default Catalog Approval)*
 
-> **Note:** Built-in catalog search in HACS / Home Assistant Marketplace is currently **pending [`hacs/default`](https://github.com/neural-tinker/room-snap) review**. Until merged into the default catalog, add this repository as a Custom Repository:
+> **Note:** Built-in catalog search in HACS / Home Assistant Marketplace is currently **pending [`hacs/default`](https://github.com/hacs/default) review**. Until merged into the default catalog, add this repository as a Custom Repository:
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=neural-tinker&repository=room-snap&category=plugin)
 
 1. Open **HACS** (or **Settings → Marketplace** on Home Assistant `2026.11+`).
-2. Open **⋮ (top right) → Custom repositories**, paste `https://github.com/neural-tinker/room-snap select type **Dashboard** (*Plugin*), and click **Add**.
+2. Open **⋮ (top right) → Custom repositories**, paste `https://github.com/neural-tinker/room-snap`, select type **Dashboard** (*Plugin*), and click **Add**.
 3. Select **RoomSnap**, click **Download**, and reload your browser. HACS registers `/local/community/room-snap/room-snap.js` automatically.
 
 ---
@@ -93,7 +93,7 @@ Every setting can be adjusted visually in **Edit Mode**, live via the corner **S
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `card_id` | `string` | Auto-generated | Unique card instance ID used for Lovelace Storage & `localStorage` persistence. |
+| `card_id` | `string` | Auto-generated | Unique card instance ID used for card-owned Home Assistant frontend storage (`room_snap_card_<card_id>`) & `localStorage` fallback. |
 | `title` | `string` | `"Home Floorplan"` | Title displayed in the top-left header pill (auto-displays the Room Name when `target_room` is set and `title` is default). |
 | `show_header` | `boolean` | `true` | Show or hide the floating title pill. |
 | `height_mode` | `string` | `"auto"` | `"auto"` (full-screen in Panel & Cast views), `"fullscreen"`, or `"fixed"`. |

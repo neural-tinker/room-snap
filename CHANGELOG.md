@@ -4,6 +4,13 @@ All notable changes to **RoomSnap** (`room-snap`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-11-28
+
+### Changed
+- Migrated Live View Mode **Settings Gear** drawer and **Spatial Build Mode** persistence to safe card-owned Home Assistant frontend storage (`frontend/set_system_data` / `frontend/subscribe_system_data` under `room_snap_card_<card_id>`, with `frontend/set_user_data` non-admin override support and `localStorage` fallback), eliminating direct `lovelace/config/save` dashboard rewrites while keeping native Edit Mode on `config-changed`.
+- Updated cross-dashboard blueprint import in `<room-snap-editor>` to read-only peer discovery (**Copy Layout Into This Card** via `config-changed`) so peer dashboards are never overwritten from another card.
+- Upgraded public HACS / Home Assistant Marketplace documentation and CI workflows (`actions/checkout@v6`, `actions/setup-node@v6`, `softprops/action-gh-release@v3`, and absolute `raw.githubusercontent.com` 5-part feature story media embeds).
+
 ## [1.0.2] - 2026-11-27
 
 ### Added

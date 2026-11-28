@@ -1,6 +1,6 @@
 /*!
  * RoomSnap (room-snap)
- * @version 1.0.2
+ * @version 1.0.3
  * @author neural-tinker
  * @license MIT
  * Copyright (c) 2026 neural-tinker
@@ -10,13 +10,14 @@
 export const CARD_TAG = "room-snap";
 export const EDITOR_TAG = `${CARD_TAG}-editor`;
 export const CARD_TITLE = "RoomSnap";
-export const CARD_VERSION = "1.0.2";
+export const CARD_VERSION = "1.0.3";
 export const CARD_DESCRIPTION =
   "Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.";
 export const CARD_PREFIX = "roomsnap";
 export const STORAGE_PREFIX = "room_snap";
+export const SYSTEM_DATA_KEY_PREFIX = "room_snap_card_";
 export const ASSET_BASE_URL = `/local/cards/${CARD_TAG}/assets`;
-const SAVE_DEBOUNCE_MS = 500;
+const SAVE_DEBOUNCE_MS = 400;
 
 export const ISO_COS = Math.sqrt(3) / 2; // ~0.8660254037844386
 export const ISO_SIN = 0.5;
@@ -6029,8 +6030,163 @@ export function generateUniqueCardId() {
   return `${CARD_PREFIX}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+export function normalizeOwnedStorageId(cardId) {
+  const cleaned = String(cardId || "default")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || "default";
+}
+
 export function getStorageKey(cardId) {
   return `${STORAGE_PREFIX}_${cardId || "default"}`;
+}
+
+export function getOwnedSystemDataKey(cardId) {
+  return `${SYSTEM_DATA_KEY_PREFIX}${normalizeOwnedStorageId(cardId)}`;
+}
+
+const CARD_OWNED_STATE_CACHE = new Map();
+const PENDING_EDIT_DIALOG_CONFIGS = new Map();
+
+export function normalizeOwnedPayload(rawPayload) {
+  if (!rawPayload || typeof rawPayload !== "object") return null;
+  if (rawPayload.cleared === true) {
+    return {
+      version: 1,
+      cleared: true,
+      updated_at: Number(rawPayload.updated_at) || 0,
+      base_config: null,
+      config: null,
+    };
+  }
+  if (rawPayload.config && typeof rawPayload.config === "object") {
+    return {
+      version: 1,
+      cleared: false,
+      updated_at: Number(rawPayload.updated_at) || 0,
+      base_config:
+        rawPayload.base_config && typeof rawPayload.base_config === "object"
+          ? sanitizeConfigForSave(rawPayload.base_config)
+          : null,
+      config: sanitizeConfigForSave(rawPayload.config),
+    };
+  }
+  if (
+    rawPayload.type === `custom:${CARD_TAG}` ||
+    rawPayload.rooms !== undefined ||
+    rawPayload.title !== undefined ||
+    rawPayload.card_height !== undefined
+  ) {
+    return {
+      version: 1,
+      cleared: false,
+      updated_at: 0,
+      base_config: null,
+      config: sanitizeConfigForSave(rawPayload),
+    };
+  }
+  return null;
+}
+
+export function buildOwnedStatePayload(liveConfig, incomingBaseConfig = null, cardId = "default") {
+  const resolvedId = cardId || liveConfig?.card_id || incomingBaseConfig?.card_id || "default";
+  const baseClean = sanitizeConfigForSave({
+    ...deepClone(DEFAULT_CONFIG),
+    ...deepClone(incomingBaseConfig || {}),
+    type: `custom:${CARD_TAG}`,
+    card_id: resolvedId,
+  });
+  const liveClean = sanitizeConfigForSave({
+    ...deepClone(DEFAULT_CONFIG),
+    ...deepClone(liveConfig || {}),
+    type: `custom:${CARD_TAG}`,
+    card_id: resolvedId,
+  });
+  return {
+    version: 1,
+    cleared: false,
+    updated_at: Date.now(),
+    base_config: baseClean,
+    config: liveClean,
+  };
+}
+
+export function pickFresherOwnedPayload(a, b) {
+  const normA = normalizeOwnedPayload(a);
+  const normB = normalizeOwnedPayload(b);
+  if (normA && normB) {
+    return (Number(normB.updated_at) || 0) > (Number(normA.updated_at) || 0) ? normB : normA;
+  }
+  return normA || normB || null;
+}
+
+/**
+ * 3-way merge of `incomingRawConfig` (from Home Assistant's dashboard/editor) with
+ * card-owned live state (`frontend/*_system_data` or `localStorage` fallback).
+ * Any field whose incoming dashboard value changed relative to `ownedPayload.base_config`
+ * wins over older live-drawer state, while untouched live-built rooms/settings stay intact.
+ */
+export function mergeCardConfigWithOwnedState(
+  incomingRawConfig,
+  ownedPayload,
+  fallbackCardId = "default"
+) {
+  const resolvedCardId = incomingRawConfig?.card_id || fallbackCardId || "default";
+  const cleanIncoming = sanitizeConfigForSave({
+    ...deepClone(DEFAULT_CONFIG),
+    ...deepClone(incomingRawConfig || {}),
+    type: `custom:${CARD_TAG}`,
+    card_id: resolvedCardId,
+  });
+
+  const norm = normalizeOwnedPayload(ownedPayload);
+  if (!norm || norm.cleared || !norm.config) {
+    return cleanIncoming;
+  }
+
+  const merged = deepClone(norm.config);
+  if (norm.base_config) {
+    for (const key of ALLOWED_CONFIG_KEYS) {
+      if (key === "type" || key === "card_id") continue;
+      if (JSON.stringify(cleanIncoming[key]) !== JSON.stringify(norm.base_config[key])) {
+        merged[key] = deepClone(cleanIncoming[key]);
+      }
+    }
+  }
+  merged.type = `custom:${CARD_TAG}`;
+  merged.card_id = resolvedCardId;
+  return sanitizeConfigForSave(merged);
+}
+
+function recordPendingEditDialogConfig(cardId, config) {
+  const normId = normalizeOwnedStorageId(cardId);
+  const prev = PENDING_EDIT_DIALOG_CONFIGS.get(normId);
+  if (prev?.timer) {
+    clearTimeout(prev.timer);
+  }
+  const timer = setTimeout(() => {
+    PENDING_EDIT_DIALOG_CONFIGS.delete(normId);
+  }, 5000);
+  if (typeof timer?.unref === "function") {
+    timer.unref();
+  }
+  PENDING_EDIT_DIALOG_CONFIGS.set(normId, {
+    config: sanitizeConfigForSave(config),
+    timer,
+  });
+}
+
+function consumePendingEditDialogConfig(cardId) {
+  const normId = normalizeOwnedStorageId(cardId);
+  const entry = PENDING_EDIT_DIALOG_CONFIGS.get(normId);
+  if (!entry) return null;
+  if (entry.timer) {
+    clearTimeout(entry.timer);
+  }
+  PENDING_EDIT_DIALOG_CONFIGS.delete(normId);
+  return entry.config;
 }
 
 function readLocalConfigOverride(cardId) {
@@ -6038,20 +6194,19 @@ function readLocalConfigOverride(cardId) {
     if (typeof window === "undefined" || !window.localStorage) return null;
     const raw = window.localStorage.getItem(getStorageKey(cardId));
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : null;
+    return normalizeOwnedPayload(JSON.parse(raw));
   } catch (_) {
     return null;
   }
 }
 
-function writeLocalConfigOverride(cardId, config) {
+function writeLocalConfigOverride(cardId, payloadOrConfig) {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
-    window.localStorage.setItem(
-      getStorageKey(cardId),
-      JSON.stringify(sanitizeConfigForSave(config))
-    );
+    const norm =
+      normalizeOwnedPayload(payloadOrConfig) ||
+      buildOwnedStatePayload(payloadOrConfig, null, cardId);
+    window.localStorage.setItem(getStorageKey(cardId), JSON.stringify(norm));
   } catch (_) {
     // Ignore storage quota or private-browsing restrictions
   }
@@ -6063,6 +6218,85 @@ function clearLocalConfigOverride(cardId) {
     window.localStorage.removeItem(getStorageKey(cardId));
   } catch (_) {
     // Ignore storage errors
+  }
+}
+
+async function fetchOwnedCardStateFromHass(hass, cardId, allowUserFallback = false) {
+  if (!hass || typeof hass.callWS !== "function") return null;
+  const normId = normalizeOwnedStorageId(cardId);
+  const key = getOwnedSystemDataKey(normId);
+
+  if (allowUserFallback) {
+    try {
+      const userRes = await hass.callWS({ type: "frontend/get_user_data", key });
+      if (userRes && Object.prototype.hasOwnProperty.call(userRes, "value")) {
+        const userNorm = normalizeOwnedPayload(userRes.value);
+        if (userNorm && !userNorm.cleared) {
+          return userNorm;
+        }
+      }
+    } catch (_) {
+      // Fall through to shared system data
+    }
+  }
+
+  try {
+    const res = await hass.callWS({ type: "frontend/get_system_data", key });
+    if (res && Object.prototype.hasOwnProperty.call(res, "value")) {
+      const parsed = normalizeOwnedPayload(res.value);
+      if (parsed) {
+        CARD_OWNED_STATE_CACHE.set(normId, parsed);
+      } else {
+        CARD_OWNED_STATE_CACHE.delete(normId);
+      }
+      return parsed;
+    }
+  } catch (_) {
+    // Unsupported or offline WS environment — rely on local/incoming config
+  }
+  return null;
+}
+
+async function saveOwnedCardStateToHass(hass, cardId, payload, useUserScope = false) {
+  if (!hass || typeof hass.callWS !== "function") return false;
+  const normId = normalizeOwnedStorageId(cardId);
+  const key = getOwnedSystemDataKey(normId);
+  const norm = normalizeOwnedPayload(payload);
+  if (!norm) return false;
+
+  if (useUserScope) {
+    try {
+      await hass.callWS({
+        type: "frontend/set_user_data",
+        key,
+        value: norm,
+      });
+      return true;
+    } catch (err) {
+      console.debug(
+        `[${CARD_TAG}] Personal frontend/set_user_data unavailable, retaining localStorage override:`,
+        err?.message || err
+      );
+      return false;
+    }
+  }
+
+  if (hass.user && !isHassAdminUser(hass)) return false;
+
+  try {
+    CARD_OWNED_STATE_CACHE.set(normId, norm);
+    await hass.callWS({
+      type: "frontend/set_system_data",
+      key,
+      value: norm,
+    });
+    return true;
+  } catch (err) {
+    console.debug(
+      `[${CARD_TAG}] Shared frontend/set_system_data unavailable, retaining localStorage override:`,
+      err?.message || err
+    );
+    return false;
   }
 }
 
@@ -6134,45 +6368,6 @@ function __legacyResolveAssetUrl(relativePath, hass = null) {
   }
 
   return canonicalPath;
-}
-
-export function replaceCardInLovelaceNode(node, matcher, replacement) {
-  if (!node || typeof node !== "object") return false;
-
-  if (Array.isArray(node.views)) {
-    for (const view of node.views) {
-      if (replaceCardInLovelaceNode(view, matcher, replacement)) return true;
-    }
-  }
-
-  if (Array.isArray(node.sections)) {
-    for (const section of node.sections) {
-      if (replaceCardInLovelaceNode(section, matcher, replacement)) return true;
-    }
-  }
-
-  for (const arrayKey of ["cards", "elements", "badges"]) {
-    if (Array.isArray(node[arrayKey])) {
-      for (let i = 0; i < node[arrayKey].length; i += 1) {
-        const child = node[arrayKey][i];
-        if (child && typeof child === "object" && matcher(child)) {
-          node[arrayKey][i] = deepClone(replacement);
-          return true;
-        }
-        if (replaceCardInLovelaceNode(child, matcher, replacement)) return true;
-      }
-    }
-  }
-
-  if (node.card && typeof node.card === "object") {
-    if (matcher(node.card)) {
-      node.card = deepClone(replacement);
-      return true;
-    }
-    if (replaceCardInLovelaceNode(node.card, matcher, replacement)) return true;
-  }
-
-  return false;
 }
 
 /**
@@ -6280,54 +6475,6 @@ export function collectCardsFromLovelaceNode(
   return results;
 }
 
-/**
- * Applies `transformFn(card)` to every card matching `matcher` inside a Lovelace tree,
- * returning the count of updated card nodes.
- */
-export function mutateMatchingCardsInLovelaceNode(node, matcher, transformFn) {
-  if (!node || typeof node !== "object") return 0;
-  let count = 0;
-
-  if (Array.isArray(node.views)) {
-    for (const view of node.views) {
-      count += mutateMatchingCardsInLovelaceNode(view, matcher, transformFn);
-    }
-  }
-
-  if (Array.isArray(node.sections)) {
-    for (const section of node.sections) {
-      count += mutateMatchingCardsInLovelaceNode(section, matcher, transformFn);
-    }
-  }
-
-  for (const arrayKey of ["cards", "elements", "badges"]) {
-    if (Array.isArray(node[arrayKey])) {
-      for (let i = 0; i < node[arrayKey].length; i += 1) {
-        const child = node[arrayKey][i];
-        if (child && typeof child === "object") {
-          if (matcher(child)) {
-            node[arrayKey][i] = transformFn(child);
-            count += 1;
-          } else {
-            count += mutateMatchingCardsInLovelaceNode(child, matcher, transformFn);
-          }
-        }
-      }
-    }
-  }
-
-  if (node.card && typeof node.card === "object") {
-    if (matcher(node.card)) {
-      node.card = transformFn(node.card);
-      count += 1;
-    } else {
-      count += mutateMatchingCardsInLovelaceNode(node.card, matcher, transformFn);
-    }
-  }
-
-  return count;
-}
-
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -6419,6 +6566,9 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._config = sanitizeConfigForSave(DEFAULT_CONFIG);
+    this._rawIncomingConfig = null;
+    this._userEditedInSession = false;
+    this._hydratedOwnedForCardId = null;
     this._hass = null;
     this._rendered = false;
     this._floorOptionsSig = "";
@@ -6435,6 +6585,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._syncSurfaceTheme();
     if (this._rendered) {
       this._syncAdminEditorExtras();
+      this._hydrateEditorOwnedState();
       this._discoverPeerCards(false);
     }
   }
@@ -6447,6 +6598,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       this._refreshDynamicFloorOptions();
       this._syncAdminEditorExtras();
       if (this.isConnected) {
+        this._hydrateEditorOwnedState();
         this._discoverPeerCards(false);
       }
     }
@@ -6458,12 +6610,32 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
 
   setConfig(config) {
     const incoming = deepClone(config || {});
-    this._config = sanitizeConfigForSave({
-      ...deepClone(DEFAULT_CONFIG),
-      ...incoming,
-      type: `custom:${CARD_TAG}`,
-      card_id: incoming.card_id || this._config?.card_id || null,
-    });
+    this._rawIncomingConfig = deepClone(incoming);
+    const resolvedCardId = incoming.card_id || this._config?.card_id || null;
+    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+
+    if (!inLiveDrawer && !this._userEditedInSession) {
+      const lookupId = resolvedCardId || "default";
+      const cachedOwned = CARD_OWNED_STATE_CACHE.get(normalizeOwnedStorageId(lookupId)) || null;
+      const incomingGearVis = incoming.gear_visibility || DEFAULT_CONFIG.gear_visibility;
+      const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
+      const allowLocal =
+        !(isKnownNonAdmin && incomingGearVis !== "everyone") && incomingGearVis !== "hidden";
+      const localOwned = allowLocal ? readLocalConfigOverride(lookupId) : null;
+      const bestOwned = pickFresherOwnedPayload(cachedOwned, localOwned);
+      const merged = mergeCardConfigWithOwnedState(incoming, bestOwned, lookupId);
+      this._config = {
+        ...merged,
+        card_id: resolvedCardId,
+      };
+    } else {
+      this._config = sanitizeConfigForSave({
+        ...deepClone(DEFAULT_CONFIG),
+        ...incoming,
+        type: `custom:${CARD_TAG}`,
+        card_id: resolvedCardId,
+      });
+    }
 
     if (!this._rendered) {
       this._buildDOM();
@@ -6473,8 +6645,48 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._refreshDynamicFloorOptions();
     this._syncControlsFromConfig();
     this._syncAdminEditorExtras();
-    if (this.isConnected && this._peerDiscoveredForCardId !== this._config.card_id) {
-      this._discoverPeerCards(false);
+    if (this.isConnected) {
+      this._hydrateEditorOwnedState();
+      if (this._peerDiscoveredForCardId !== this._config.card_id) {
+        this._discoverPeerCards(false);
+      }
+    }
+  }
+
+  async _hydrateEditorOwnedState() {
+    if (
+      this.dataset?.liveDrawer === "true" ||
+      this._userEditedInSession ||
+      !this._hass ||
+      typeof this._hass.callWS !== "function"
+    ) {
+      return;
+    }
+    const resolvedCardId = this._config?.card_id || null;
+    const lookupId = resolvedCardId || "default";
+    const normId = normalizeOwnedStorageId(lookupId);
+    if (this._hydratedOwnedForCardId === normId) return;
+    this._hydratedOwnedForCardId = normId;
+
+    const fetched = await fetchOwnedCardStateFromHass(this._hass, lookupId, false);
+    if (!fetched || this._userEditedInSession || this.dataset?.liveDrawer === "true") {
+      return;
+    }
+
+    const merged = mergeCardConfigWithOwnedState(
+      this._rawIncomingConfig || this._config,
+      fetched,
+      lookupId
+    );
+    this._config = {
+      ...merged,
+      card_id: resolvedCardId,
+    };
+    if (this._rendered) {
+      this._refreshDynamicRoomOptions();
+      this._refreshDynamicFloorOptions();
+      this._syncControlsFromConfig();
+      this._syncAdminEditorExtras();
     }
   }
 
@@ -6769,7 +6981,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       </div>
       <div class="sync-panel" data-role="blueprint-sync-panel" hidden>
         <div class="sync-title-row">
-          <span>Floorplan Blueprint Sync</span>
+          <span>Copy Floorplan Blueprint</span>
           <button type="button" class="sync-btn" data-role="refresh-peers-btn" style="padding:3px 8px;font-size:11px;">
             ↻ Scan Dashboards
           </button>
@@ -6780,9 +6992,6 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
             Copy Layout Into This Card
           </button>
         </div>
-        <button type="button" class="sync-btn" data-role="push-blueprint-btn" hidden>
-          Push This Layout to Other RoomSnap Cards
-        </button>
         <div class="sync-status" data-role="blueprint-sync-status"></div>
       </div>
       <div class="editor-hint">
@@ -6949,12 +7158,6 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         this._copyBlueprintFromSelectedPeer();
       });
 
-    this.shadowRoot
-      .querySelector('[data-role="push-blueprint-btn"]')
-      ?.addEventListener("click", () => {
-        this._pushBlueprintToPeers();
-      });
-
     const resetBtn = this.shadowRoot.querySelector('[data-role="reset-defaults"]');
     resetBtn.addEventListener("click", () => {
       this._resetToDefaults();
@@ -7068,10 +7271,9 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     const syncPanel = this.shadowRoot.querySelector('[data-role="blueprint-sync-panel"]');
     const copyGroup = this.shadowRoot.querySelector('[data-role="blueprint-copy-group"]');
     const sourceSelect = this.shadowRoot.querySelector('[data-role="blueprint-source-select"]');
-    const pushBtn = this.shadowRoot.querySelector('[data-role="push-blueprint-btn"]');
     const statusEl = this.shadowRoot.querySelector('[data-role="blueprint-sync-status"]');
 
-    if (!syncPanel || !copyGroup || !sourceSelect || !pushBtn || !statusEl) return;
+    if (!syncPanel || !copyGroup || !sourceSelect || !statusEl) return;
 
     const canSync = isAdmin && typeof this._hass?.callWS === "function";
     syncPanel.hidden = !canSync;
@@ -7094,90 +7296,101 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       }
     }
 
-    const ownRoomCount = Object.keys(this._config?.rooms || {}).length;
-    const mutablePeers = this._peerCards.filter((p) => p.storageWritable);
-    pushBtn.hidden = !(ownRoomCount > 0 && mutablePeers.length > 0);
-    if (!pushBtn.hidden) {
-      pushBtn.textContent = `Push This Layout to ${mutablePeers.length} Other Card${mutablePeers.length === 1 ? "" : "s"}`;
-    }
-
     if (this._blueprintStatus) {
       statusEl.textContent = this._blueprintStatus;
     } else if (this._peerCards.length === 0) {
       statusEl.textContent =
-        "Place custom:room-snap on tablet or room-subview dashboards to copy or sync layouts in 1 click.";
+        "Place custom:room-snap on tablet or room-subview dashboards to copy an existing floorplan into this card.";
+    } else if (copySources.length === 0) {
+      statusEl.textContent = `Found ${this._peerCards.length} other RoomSnap card${this._peerCards.length === 1 ? "" : "s"} across your dashboards (none with saved rooms yet).`;
     } else {
-      statusEl.textContent = `Found ${this._peerCards.length} other RoomSnap card${this._peerCards.length === 1 ? "" : "s"} across your dashboards.`;
+      statusEl.textContent = `Found ${copySources.length} RoomSnap blueprint source${copySources.length === 1 ? "" : "s"} available to copy into this card.`;
     }
   }
 
   async _discoverPeerCards(force = false) {
     if (!isHassAdminUser(this._hass) || typeof this._hass?.callWS !== "function") return;
-    if (this._peerDiscoveryBusy) return;
+    if (this._peerDiscoveryPromise) {
+      await this._peerDiscoveryPromise;
+      if (!force) return;
+    }
     const myCardId = this._config?.card_id || null;
     if (!force && this._peerDiscoveredForCardId === (myCardId || "__unassigned__")) {
       return;
     }
 
     this._peerDiscoveryBusy = true;
-    try {
-      const dashboards = [{ url_path: null, title: "Overview", mode: "storage" }];
-      const extraDashboards = await this._hass
-        .callWS({ type: "lovelace/dashboards/list" })
-        .catch(() => []);
-      if (Array.isArray(extraDashboards)) {
-        for (const d of extraDashboards) {
-          if (d && d.url_path) {
-            dashboards.push({
-              url_path: d.url_path,
-              title: d.title || d.url_path,
-              mode: d.mode || "storage",
+    const runTask = (async () => {
+      try {
+        const dashboards = [{ url_path: null, title: "Overview", mode: "storage" }];
+        const extraDashboards = await this._hass
+          .callWS({ type: "lovelace/dashboards/list" })
+          .catch(() => []);
+        if (Array.isArray(extraDashboards)) {
+          for (const d of extraDashboards) {
+            if (d && d.url_path) {
+              dashboards.push({
+                url_path: d.url_path,
+                title: d.title || d.url_path,
+                mode: d.mode || "storage",
+              });
+            }
+          }
+        }
+
+        const peers = [];
+        for (const dash of dashboards) {
+          const tree = await this._hass
+            .callWS({ type: "lovelace/config", url_path: dash.url_path })
+            .catch(() => null);
+          if (!tree || typeof tree !== "object") continue;
+
+          const found = collectCardsFromLovelaceNode(
+            tree,
+            (c) => c && c.type === `custom:${CARD_TAG}`
+          );
+          for (let idx = 0; idx < found.length; idx += 1) {
+            const entry = found[idx];
+            const c = entry.card;
+            if (myCardId && c.card_id && c.card_id === myCardId) continue;
+            let ownedPeer = null;
+            if (c.card_id) {
+              ownedPeer =
+                CARD_OWNED_STATE_CACHE.get(normalizeOwnedStorageId(c.card_id)) ||
+                (await fetchOwnedCardStateFromHass(this._hass, c.card_id, false));
+            }
+            const effectiveConfig = mergeCardConfigWithOwnedState(c, ownedPeer, c.card_id || null);
+            const roomCount = Object.keys(effectiveConfig.rooms || {}).length;
+            peers.push({
+              urlPath: dash.url_path,
+              dashboardTitle: dash.title || dash.url_path || "Overview",
+              viewLabel: entry.viewLabel,
+              cardId: c.card_id || null,
+              indexInDashboard: idx,
+              cardTitle: effectiveConfig.title || c.title || CARD_TITLE,
+              roomCount,
+              config: deepClone(effectiveConfig),
             });
           }
         }
-      }
 
-      const peers = [];
-      for (const dash of dashboards) {
-        const tree = await this._hass
-          .callWS({ type: "lovelace/config", url_path: dash.url_path })
-          .catch(() => null);
-        if (!tree || typeof tree !== "object") continue;
-
-        const found = collectCardsFromLovelaceNode(
-          tree,
-          (c) => c && c.type === `custom:${CARD_TAG}`
-        );
-        found.forEach((entry, idx) => {
-          const c = entry.card;
-          if (myCardId && c.card_id && c.card_id === myCardId) return;
-          const roomCount = Object.keys(c.rooms || {}).length;
-          peers.push({
-            urlPath: dash.url_path,
-            dashboardTitle: dash.title || dash.url_path || "Overview",
-            viewLabel: entry.viewLabel,
-            cardId: c.card_id || null,
-            indexInDashboard: idx,
-            cardTitle: c.title || CARD_TITLE,
-            roomCount,
-            storageWritable: dash.mode !== "yaml",
-            config: deepClone(c),
-          });
-        });
+        this._peerCards = peers;
+        this._peerDiscoveredForCardId = myCardId || "__unassigned__";
+        if (force) {
+          this._blueprintStatus =
+            peers.length > 0
+              ? `Scanned dashboards: ${peers.length} peer card${peers.length === 1 ? "" : "s"} available.`
+              : "Scanned dashboards: no other RoomSnap cards found yet.";
+        }
+        this._syncAdminEditorExtras();
+      } finally {
+        this._peerDiscoveryBusy = false;
+        this._peerDiscoveryPromise = null;
       }
+    })();
 
-      this._peerCards = peers;
-      this._peerDiscoveredForCardId = myCardId || "__unassigned__";
-      if (force) {
-        this._blueprintStatus =
-          peers.length > 0
-            ? `Scanned dashboards: ${peers.length} peer card${peers.length === 1 ? "" : "s"} available.`
-            : "Scanned dashboards: no other RoomSnap cards found yet.";
-      }
-      this._syncAdminEditorExtras();
-    } finally {
-      this._peerDiscoveryBusy = false;
-    }
+    this._peerDiscoveryPromise = runTask;
+    await runTask;
   }
 
   _copyBlueprintFromSelectedPeer() {
@@ -7187,7 +7400,14 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     const chosen = copySources[pickedIdx];
     if (!chosen) return;
 
-    const merged = applyFloorplanBlueprint(this._config, chosen.config);
+    this._userEditedInSession = true;
+    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const ensuredCardId =
+      this._config?.card_id || (inLiveDrawer ? "default" : generateUniqueCardId());
+    const merged = applyFloorplanBlueprint(
+      { ...this._config, card_id: ensuredCardId },
+      chosen.config
+    );
     this._config = merged;
     this._blueprintStatus = `Copied ${chosen.roomCount} room${chosen.roomCount === 1 ? "" : "s"} from "${chosen.dashboardTitle} · ${chosen.viewLabel}".`;
     this._refreshDynamicRoomOptions();
@@ -7195,59 +7415,6 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._syncControlsFromConfig();
     this._syncAdminEditorExtras();
     this._emitConfigChanged(merged);
-  }
-
-  async _pushBlueprintToPeers() {
-    if (!isHassAdminUser(this._hass) || typeof this._hass?.callWS !== "function") return;
-    const ownRoomCount = Object.keys(this._config?.rooms || {}).length;
-    if (ownRoomCount === 0) return;
-
-    const myCardId = this._config?.card_id || null;
-    const targetUrlPaths = Array.from(
-      new Set(this._peerCards.filter((p) => p.storageWritable).map((p) => p.urlPath))
-    );
-    let updatedTotal = 0;
-
-    for (const urlPath of targetUrlPaths) {
-      const rawTree = await this._hass
-        .callWS({ type: "lovelace/config", url_path: urlPath })
-        .catch(() => null);
-      if (!rawTree) continue;
-
-      const updatedTree = deepClone(rawTree);
-      const changedInDash = mutateMatchingCardsInLovelaceNode(
-        updatedTree,
-        (c) => c && c.type === `custom:${CARD_TAG}` && (!myCardId || c.card_id !== myCardId),
-        (peerCard) => {
-          const synced = applyFloorplanBlueprint(peerCard, this._config);
-          if (!synced.card_id) {
-            synced.card_id = generateUniqueCardId();
-          }
-          clearLocalConfigOverride(synced.card_id);
-          return synced;
-        }
-      );
-
-      if (changedInDash > 0) {
-        try {
-          await this._hass.callWS({
-            type: "lovelace/config/save",
-            url_path: urlPath,
-            config: updatedTree,
-          });
-          updatedTotal += changedInDash;
-        } catch (_) {
-          // Skip read-only / YAML dashboards quietly
-        }
-      }
-    }
-
-    this._blueprintStatus =
-      updatedTotal > 0
-        ? `Synced ${ownRoomCount} room${ownRoomCount === 1 ? "" : "s"} to ${updatedTotal} other RoomSnap card${updatedTotal === 1 ? "" : "s"}.`
-        : "No writable storage RoomSnap cards were updated.";
-    await this._discoverPeerCards(false);
-    this._syncAdminEditorExtras();
   }
 
   _refreshDynamicRoomOptions() {
@@ -7389,10 +7556,15 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   }
 
   _updateField(key, value) {
+    this._userEditedInSession = true;
+    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const ensuredCardId =
+      this._config?.card_id || (inLiveDrawer ? "default" : generateUniqueCardId());
     const nextConfig = sanitizeConfigForSave({
       ...deepClone(this._config),
       [key]: value,
       type: `custom:${CARD_TAG}`,
+      card_id: ensuredCardId,
     });
     this._config = nextConfig;
     this._refreshDynamicFloorOptions();
@@ -7401,7 +7573,10 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   }
 
   _resetToDefaults() {
-    const preservedCardId = this._config?.card_id || generateUniqueCardId();
+    this._userEditedInSession = true;
+    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const preservedCardId =
+      this._config?.card_id || (inLiveDrawer ? "default" : generateUniqueCardId());
     const resetConfig = sanitizeConfigForSave({
       ...deepClone(DEFAULT_CONFIG),
       type: `custom:${CARD_TAG}`,
@@ -7416,12 +7591,16 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   }
 
   _emitConfigChanged(updatedConfig) {
-    if (updatedConfig.card_id) {
-      clearLocalConfigOverride(updatedConfig.card_id);
+    const sanitized = sanitizeConfigForSave(updatedConfig);
+    if (sanitized.card_id) {
+      clearLocalConfigOverride(sanitized.card_id);
+      if (this.dataset?.liveDrawer !== "true") {
+        recordPendingEditDialogConfig(sanitized.card_id, sanitized);
+      }
     }
     this.dispatchEvent(
       new CustomEvent("config-changed", {
-        detail: { config: sanitizeConfigForSave(updatedConfig) },
+        detail: { config: sanitized },
         bubbles: true,
         composed: true,
       })
@@ -7506,8 +7685,16 @@ export class RoomSnapCard extends BaseHTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._config = sanitizeConfigForSave(DEFAULT_CONFIG);
+    this._rawIncomingConfig = null;
     this._lastIncomingServerConfig = null;
     this._appliedLocalOverrideOnSetConfig = false;
+    this._editDialogReceivedUpdate = false;
+    this._matchedPendingEditDialog = false;
+    this._pendingOwnedPayload = null;
+    this._ownedStateUnsub = null;
+    this._ownedStateSubKey = null;
+    this._ownedStateSubConn = null;
+    this._hydratedOwnedKey = null;
     this._workingConfig = null;
     this._savedSnapshotBeforeBuild = null;
     this._hass = null;
@@ -7638,36 +7825,58 @@ export class RoomSnapCard extends BaseHTMLElement {
     const prevLockedZoom = Number(this._config?.locked_zoom ?? DEFAULT_CONFIG.locked_zoom);
 
     const clonedIncoming = deepClone(config);
-    this._lastIncomingServerConfig = deepClone(clonedIncoming);
+    this._rawIncomingConfig = deepClone(clonedIncoming);
     const resolvedCardId = clonedIncoming.card_id || this._config?.card_id || "default";
-    const incomingGearVis = clonedIncoming.gear_visibility || DEFAULT_CONFIG.gear_visibility;
-    const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
+    const normId = normalizeOwnedStorageId(resolvedCardId);
+    const cleanServerIncoming = sanitizeConfigForSave({
+      ...deepClone(DEFAULT_CONFIG),
+      ...clonedIncoming,
+      type: `custom:${CARD_TAG}`,
+      card_id: resolvedCardId,
+    });
+    this._lastIncomingServerConfig = deepClone(cleanServerIncoming);
 
-    let localOverride = {};
+    const incomingGearVis = cleanServerIncoming.gear_visibility || DEFAULT_CONFIG.gear_visibility;
+    const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
+    const insideEditDialog = this.isConnected && this._isInsideEditDialog();
+    const pendingDialogEntry = PENDING_EDIT_DIALOG_CONFIGS.get(normId);
+    const matchesPendingDialog = Boolean(
+      pendingDialogEntry?.config &&
+        JSON.stringify(pendingDialogEntry.config) === JSON.stringify(cleanServerIncoming)
+    );
+
     if (
       (isKnownNonAdmin && incomingGearVis !== "everyone") ||
-      incomingGearVis === "hidden" ||
-      (this._domBuilt && !this._saveDebounceTimer)
+      incomingGearVis === "hidden"
     ) {
       if (incomingGearVis === "hidden" && this._saveDebounceTimer) {
         clearTimeout(this._saveDebounceTimer);
         this._saveDebounceTimer = null;
+        this._pendingOwnedPayload = null;
       }
       clearLocalConfigOverride(resolvedCardId);
       this._appliedLocalOverrideOnSetConfig = false;
-    } else {
-      const rawOverride = readLocalConfigOverride(resolvedCardId);
-      localOverride = rawOverride || {};
-      this._appliedLocalOverrideOnSetConfig = Boolean(rawOverride);
     }
 
-    this._config = sanitizeConfigForSave({
-      ...deepClone(DEFAULT_CONFIG),
-      ...clonedIncoming,
-      ...localOverride,
-      type: `custom:${CARD_TAG}`,
-      card_id: resolvedCardId,
-    });
+    if (insideEditDialog && this._domBuilt) {
+      this._editDialogReceivedUpdate = true;
+      this._matchedPendingEditDialog = false;
+      this._config = deepClone(cleanServerIncoming);
+    } else if (matchesPendingDialog) {
+      this._matchedPendingEditDialog = true;
+      this._appliedLocalOverrideOnSetConfig = false;
+      clearLocalConfigOverride(resolvedCardId);
+      this._config = deepClone(cleanServerIncoming);
+    } else {
+      this._matchedPendingEditDialog = false;
+      const allowLocal =
+        !(isKnownNonAdmin && incomingGearVis !== "everyone") && incomingGearVis !== "hidden";
+      const localOwned = allowLocal ? readLocalConfigOverride(resolvedCardId) : null;
+      this._appliedLocalOverrideOnSetConfig = Boolean(localOwned && !localOwned.cleared);
+      const cachedOwned = CARD_OWNED_STATE_CACHE.get(normId) || null;
+      const bestOwned = pickFresherOwnedPayload(cachedOwned, localOwned);
+      this._config = mergeCardConfigWithOwnedState(clonedIncoming, bestOwned, resolvedCardId);
+    }
 
     const nextStartMin = this._config.control_panel
       ? Boolean(this._config.control_panel.start_minimized)
@@ -7706,6 +7915,8 @@ export class RoomSnapCard extends BaseHTMLElement {
       if (this._pickerPreviewMode) {
         this._applyPickerPreviewMode();
       } else {
+        this._flushPendingEditDialogSyncIfNeeded();
+        this._syncOwnedStateSubscription();
         this._applyConfigToView();
         if (scopeChanged || zoomLockChanged || !this._initialFitDone) {
           this._applyInitialCamera();
@@ -7735,16 +7946,14 @@ export class RoomSnapCard extends BaseHTMLElement {
       if (this._appliedLocalOverrideOnSetConfig || readLocalConfigOverride(cid)) {
         clearLocalConfigOverride(cid);
         this._appliedLocalOverrideOnSetConfig = false;
-        if (this._lastIncomingServerConfig) {
-          this._config = sanitizeConfigForSave({
-            ...deepClone(DEFAULT_CONFIG),
-            ...deepClone(this._lastIncomingServerConfig),
-            type: `custom:${CARD_TAG}`,
-            card_id: cid,
-          });
-          this._lastHassSignature = "";
-          purgedStaleOverride = true;
-        }
+        const cachedOwned = CARD_OWNED_STATE_CACHE.get(normalizeOwnedStorageId(cid)) || null;
+        this._config = mergeCardConfigWithOwnedState(
+          this._rawIncomingConfig || this._lastIncomingServerConfig || {},
+          cachedOwned,
+          cid
+        );
+        this._lastHassSignature = "";
+        purgedStaleOverride = true;
       }
       if (this._buildMode) {
         this.cancelBuildMode();
@@ -7763,6 +7972,8 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
+    this._flushPendingEditDialogSyncIfNeeded();
+    this._syncOwnedStateSubscription();
     this._syncSurfaceTheme();
     this._syncAccessControls();
     if (purgedStaleOverride) {
@@ -7915,6 +8126,8 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
+    this._flushPendingEditDialogSyncIfNeeded();
+    this._syncOwnedStateSubscription();
     this._ensureRegistryFallback();
     this._setupResizeObserver();
     this._applyConfigToView();
@@ -7971,10 +8184,13 @@ export class RoomSnapCard extends BaseHTMLElement {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
     }
+    this._teardownOwnedStateSubscription();
+    this._hydratedOwnedKey = null;
+    this._editDialogReceivedUpdate = false;
     if (this._saveDebounceTimer) {
       clearTimeout(this._saveDebounceTimer);
       this._saveDebounceTimer = null;
-      this._persistConfigToLovelace();
+      this._persistCardOwnedState();
     }
     if (this._inspectorFocusFlushTimer) {
       clearTimeout(this._inspectorFocusFlushTimer);
@@ -7986,6 +8202,210 @@ export class RoomSnapCard extends BaseHTMLElement {
     // Reset camera-init flag so reopening/re-attaching the card returns to locked zoom (or Fit)
     this._initialFitDone = false;
     this._reopenNeedsCameraReset = false;
+  }
+
+  _teardownOwnedStateSubscription() {
+    const unsub = this._ownedStateUnsub;
+    this._ownedStateUnsub = null;
+    this._ownedStateSubKey = null;
+    this._ownedStateSubConn = null;
+    if (typeof unsub === "function") {
+      Promise.resolve()
+        .then(() => unsub())
+        .catch(() => {});
+    }
+  }
+
+  _flushPendingEditDialogSyncIfNeeded() {
+    if (
+      !this._matchedPendingEditDialog ||
+      !this.isConnected ||
+      this._pickerPreviewMode ||
+      this._isInsideEditDialog() ||
+      !this._hass ||
+      typeof this._hass.callWS !== "function"
+    ) {
+      return;
+    }
+    const cardId = this._config?.card_id || "default";
+    const consumed = consumePendingEditDialogConfig(cardId);
+    this._matchedPendingEditDialog = false;
+    if (!consumed) return;
+
+    const syncedPayload = buildOwnedStatePayload(this._config, this._config, cardId);
+    CARD_OWNED_STATE_CACHE.set(normalizeOwnedStorageId(cardId), syncedPayload);
+    if (isHassAdminUser(this._hass)) {
+      saveOwnedCardStateToHass(this._hass, cardId, syncedPayload, false);
+    }
+  }
+
+  _syncOwnedStateSubscription() {
+    if (
+      !this.isConnected ||
+      this._pickerPreviewMode ||
+      !this._hass ||
+      typeof this._hass.callWS !== "function"
+    ) {
+      return;
+    }
+
+    const cardId = this._config?.card_id || "default";
+    const normId = normalizeOwnedStorageId(cardId);
+    const key = getOwnedSystemDataKey(normId);
+
+    if (this._isInsideEditDialog()) {
+      this._teardownOwnedStateSubscription();
+      if (!this._editDialogReceivedUpdate && this._hydratedOwnedKey !== key) {
+        this._hydratedOwnedKey = key;
+        this._hydrateOwnedStateOnce(cardId, false);
+      }
+      return;
+    }
+
+    const allowUserFallback = Boolean(
+      this._hass.user &&
+        !isHassAdminUser(this._hass) &&
+        (this._config?.gear_visibility || DEFAULT_CONFIG.gear_visibility) === "everyone"
+    );
+
+    const hydrateToken = `${key}:${allowUserFallback ? "user" : "sys"}`;
+    if (this._hydratedOwnedKey !== hydrateToken) {
+      this._hydratedOwnedKey = hydrateToken;
+      this._hydrateOwnedStateOnce(cardId, allowUserFallback);
+    }
+
+    const conn = this._hass.connection;
+    if (!conn || typeof conn.subscribeMessage !== "function") {
+      return;
+    }
+    if (this._ownedStateSubKey === key && this._ownedStateSubConn === conn) {
+      return;
+    }
+
+    this._teardownOwnedStateSubscription();
+    this._ownedStateSubKey = key;
+    this._ownedStateSubConn = conn;
+
+    Promise.resolve(
+      conn.subscribeMessage(
+        (event) => {
+          if (event && Object.prototype.hasOwnProperty.call(event, "value")) {
+            this._applyIncomingOwnedStatePayload(normId, event.value);
+          }
+        },
+        {
+          type: "frontend/subscribe_system_data",
+          key,
+        }
+      )
+    )
+      .then((unsub) => {
+        if (!this.isConnected || this._ownedStateSubKey !== key || this._ownedStateSubConn !== conn) {
+          if (typeof unsub === "function") {
+            Promise.resolve()
+              .then(() => unsub())
+              .catch(() => {});
+          }
+          return;
+        }
+        this._ownedStateUnsub = unsub;
+      })
+      .catch(() => {
+        if (this._ownedStateSubKey === key) {
+          this._ownedStateSubKey = null;
+          this._ownedStateSubConn = null;
+        }
+      });
+  }
+
+  async _hydrateOwnedStateOnce(cardId, allowUserFallback = false) {
+    const normId = normalizeOwnedStorageId(cardId);
+    const fetched = await fetchOwnedCardStateFromHass(this._hass, cardId, allowUserFallback);
+    if (!this.isConnected || this._pickerPreviewMode || !fetched) return;
+    if (this._isInsideEditDialog() && this._editDialogReceivedUpdate) return;
+    this._applyIncomingOwnedStatePayload(normId, fetched);
+  }
+
+  _applyIncomingOwnedStatePayload(normId, rawValue) {
+    const currentCardId = this._config?.card_id || "default";
+    if (normalizeOwnedStorageId(currentCardId) !== normId) return;
+    if (this._saveDebounceTimer || this._buildMode) return;
+    if (this._isInsideEditDialog() && this._editDialogReceivedUpdate) return;
+
+    const parsed = normalizeOwnedPayload(rawValue);
+    if (parsed) {
+      CARD_OWNED_STATE_CACHE.set(normId, parsed);
+    } else {
+      CARD_OWNED_STATE_CACHE.delete(normId);
+    }
+
+    const incomingGearVis =
+      this._lastIncomingServerConfig?.gear_visibility ||
+      this._config?.gear_visibility ||
+      DEFAULT_CONFIG.gear_visibility;
+    const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
+    const allowLocal =
+      !(isKnownNonAdmin && incomingGearVis !== "everyone") && incomingGearVis !== "hidden";
+
+    if (parsed?.cleared) {
+      clearLocalConfigOverride(currentCardId);
+    } else if (parsed && allowLocal) {
+      const localExisting = readLocalConfigOverride(currentCardId);
+      if (
+        !localExisting ||
+        (Number(parsed.updated_at) || 0) >= (Number(localExisting.updated_at) || 0)
+      ) {
+        writeLocalConfigOverride(currentCardId, parsed);
+      }
+    }
+
+    const bestOwned = allowLocal
+      ? pickFresherOwnedPayload(parsed, readLocalConfigOverride(currentCardId))
+      : parsed;
+
+    const prevTargetRoom = this._config?.target_room || "all";
+    const prevTargetFloor = this._config?.target_floor || "all";
+    const prevLockZoom = Boolean(this._config?.lock_zoom);
+    const prevLockedZoom = Number(this._config?.locked_zoom ?? DEFAULT_CONFIG.locked_zoom);
+
+    const nextConfig = mergeCardConfigWithOwnedState(
+      this._rawIncomingConfig || this._lastIncomingServerConfig || {},
+      bestOwned,
+      currentCardId
+    );
+    if (JSON.stringify(nextConfig) === JSON.stringify(this._config)) {
+      return;
+    }
+
+    this._config = nextConfig;
+    const nextStartMin = this._config.control_panel
+      ? Boolean(this._config.control_panel.start_minimized)
+      : null;
+    if (nextStartMin !== this._controlPanelLastStartMin) {
+      this._controlPanelLastStartMin = nextStartMin;
+      this._controlPanelMinimized = Boolean(nextStartMin);
+    }
+    if (!this._userToggledViewMode) {
+      this._explodedMode = this._config.default_view_mode === "exploded";
+    }
+
+    const scopeChanged =
+      this._config.target_room !== prevTargetRoom ||
+      this._config.target_floor !== prevTargetFloor;
+    const zoomLockChanged =
+      this._config.lock_zoom !== prevLockZoom ||
+      (this._config.lock_zoom && Math.abs(this._config.locked_zoom - prevLockedZoom) > 1e-4);
+
+    this._lastHassSignature = "";
+    this._applyConfigToView();
+    if (scopeChanged || zoomLockChanged || !this._initialFitDone) {
+      this._applyInitialCamera();
+    }
+
+    const liveEditor = this.shadowRoot?.querySelector('[data-role="live-editor"]');
+    if (liveEditor && typeof liveEditor.setConfig === "function") {
+      liveEditor.setConfig(this._config);
+    }
   }
 
   async _ensureRegistryFallback() {
@@ -12208,7 +12628,7 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
   }
 
-  /* ---------------- Dual-Mode Persistence (Live Gear & Build Save) --------- */
+  /* -------- Safe Persistence (`config-changed` + Card-Owned HA State) ------- */
 
   _toggleDrawer(open) {
     const nextOpen = Boolean(open);
@@ -12268,12 +12688,15 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
+    const insideEditDialog = this._isInsideEditDialog();
     const prevTargetRoom = this._config?.target_room || "all";
     const prevTargetFloor = this._config?.target_floor || "all";
     const prevLockZoom = Boolean(this._config?.lock_zoom);
     const prevLockedZoom = Number(this._config?.locked_zoom ?? DEFAULT_CONFIG.locked_zoom);
     const cardId =
-      updated.card_id || this._config?.card_id || RoomSnapCard.generateCardId();
+      updated.card_id ||
+      this._config?.card_id ||
+      (insideEditDialog ? RoomSnapCard.generateCardId() : "default");
 
     this._config = sanitizeConfigForSave({
       ...deepClone(DEFAULT_CONFIG),
@@ -12304,9 +12727,10 @@ export class RoomSnapCard extends BaseHTMLElement {
       liveEditor.setConfig(this._config);
     }
 
-    writeLocalConfigOverride(cardId, this._config);
-
-    if (this._isInsideEditDialog()) {
+    if (insideEditDialog) {
+      this._editDialogReceivedUpdate = true;
+      clearLocalConfigOverride(cardId);
+      recordPendingEditDialogConfig(cardId, this._config);
       this.dispatchEvent(
         new CustomEvent("config-changed", {
           detail: { config: sanitizeConfigForSave(this._config) },
@@ -12314,102 +12738,50 @@ export class RoomSnapCard extends BaseHTMLElement {
           composed: true,
         })
       );
+      return;
     }
+
+    const ownedPayload = buildOwnedStatePayload(
+      this._config,
+      this._rawIncomingConfig || this._lastIncomingServerConfig || {},
+      cardId
+    );
+    if (!isKnownNonAdmin) {
+      CARD_OWNED_STATE_CACHE.set(normalizeOwnedStorageId(cardId), ownedPayload);
+    }
+
+    if ((this._config.gear_visibility || DEFAULT_CONFIG.gear_visibility) === "hidden") {
+      clearLocalConfigOverride(cardId);
+    } else {
+      writeLocalConfigOverride(cardId, ownedPayload);
+    }
+
+    this._pendingOwnedPayload = {
+      cardId,
+      payload: ownedPayload,
+      useUserScope: isKnownNonAdmin,
+    };
 
     if (this._saveDebounceTimer) {
       clearTimeout(this._saveDebounceTimer);
       this._saveDebounceTimer = null;
     }
-    if (!isKnownNonAdmin) {
-      this._saveDebounceTimer = setTimeout(() => {
-        this._saveDebounceTimer = null;
-        this._persistConfigToLovelace();
-      }, SAVE_DEBOUNCE_MS);
-    }
+    this._saveDebounceTimer = setTimeout(() => {
+      this._saveDebounceTimer = null;
+      this._persistCardOwnedState();
+    }, SAVE_DEBOUNCE_MS);
   }
 
-  _resolveDashboardUrlPath() {
-    let node = this;
-    while (node) {
-      if (typeof node.lovelacePath === "string" && node.lovelacePath.length > 0) {
-        return node.lovelacePath === "lovelace" ? null : node.lovelacePath;
-      }
-      if (node.lovelace && typeof node.lovelace.urlPath === "string") {
-        return node.lovelace.urlPath === "lovelace" ? null : node.lovelace.urlPath;
-      }
-      const root = typeof node.getRootNode === "function" ? node.getRootNode() : null;
-      if (node.parentElement) {
-        node = node.parentElement;
-      } else if (root && root !== document && root.host) {
-        node = root.host;
-      } else {
-        node = null;
-      }
-    }
-
-    const segments = (window.location?.pathname || "").split("/").filter(Boolean);
-    if (
-      segments.length === 0 ||
-      segments[0] === "lovelace" ||
-      segments[0].endsWith(".html")
-    ) {
-      return null;
-    }
-    return segments[0];
-  }
-
-  async _persistConfigToLovelace() {
-    if (!this._hass || typeof this._hass.callWS !== "function") return;
-    if (this._hass.user && !isHassAdminUser(this._hass)) return;
-
-    const previousCardId = this._config.card_id || "default";
-    const urlPath = this._resolveDashboardUrlPath();
-
-    try {
-      const currentTree = await this._hass.callWS({
-        type: "lovelace/config",
-        url_path: urlPath,
-      });
-
-      const updatedTree = deepClone(currentTree);
-      const persistedConfig = sanitizeConfigForSave(this._config);
-
-      if (!persistedConfig.card_id || persistedConfig.card_id === "default") {
-        persistedConfig.card_id = RoomSnapCard.generateCardId();
-      }
-
-      let matched = replaceCardInLovelaceNode(
-        updatedTree,
-        (node) => node.card_id && node.card_id === this._config.card_id,
-        persistedConfig
-      );
-
-      if (!matched) {
-        matched = replaceCardInLovelaceNode(
-          updatedTree,
-          (node) => node.type === `custom:${CARD_TAG}` && !node.card_id,
-          persistedConfig
-        );
-      }
-
-      if (!matched) return;
-
-      await this._hass.callWS({
-        type: "lovelace/config/save",
-        url_path: urlPath,
-        config: updatedTree,
-      });
-
-      this._config = persistedConfig;
-      this._lastIncomingServerConfig = deepClone(persistedConfig);
-      clearLocalConfigOverride(previousCardId);
-      clearLocalConfigOverride(persistedConfig.card_id);
-    } catch (err) {
-      console.debug(
-        `[${CARD_TAG}] Lovelace WS save unavailable, retaining localStorage override:`,
-        err?.message || err
-      );
-    }
+  async _persistCardOwnedState() {
+    const pending = this._pendingOwnedPayload;
+    this._pendingOwnedPayload = null;
+    if (!pending || !this._hass || typeof this._hass.callWS !== "function") return;
+    await saveOwnedCardStateToHass(
+      this._hass,
+      pending.cardId,
+      pending.payload,
+      pending.useUserScope
+    );
   }
 
   /* ---------------- 2.5D Pure SVG Isometric Scene Renderer ----------------- */
