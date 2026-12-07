@@ -4,6 +4,16 @@ All notable changes to **RoomSnap** (`room-snap`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-07
+
+### Added
+- Static **GitHub Pages Interactive Sandbox** (`docs/index.html`, `docs/sandbox-harness.js`, `docs/sandbox-config.json`, and `.github/workflows/pages.yml`) simulating 5 interactive Home Assistant entity domains so users can try **RoomSnap** live in the browser without installing Home Assistant.
+
+### Changed
+- Replaced read-only `lovelace/config` dashboard scanning in `<room-snap-editor>` **Copy Layout Into This Card** with a card-owned `frontend/*_system_data` blueprint index (`room_snap_blueprint_index`), ensuring `0` `lovelace/config` or `lovelace/config/save` calls across the entire bundle.
+- Encapsulated temporary config-export `<a download>` and clipboard-fallback `<textarea>` nodes strictly inside Shadow DOM (`this.shadowRoot`) for 100% Home Assistant Well-Behaved Card (`WB-CONTAINER`) compliance.
+
+
 ## [1.0.3] - 2026-11-28
 
 ### Changed

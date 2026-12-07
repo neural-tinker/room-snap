@@ -1,24 +1,27 @@
 # RoomSnap
 
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=flat-square)](https://www.hacs.xyz/)
+[![Live Sandbox](https://img.shields.io/badge/Live%20Sandbox-GitHub%20Pages-0ea5e9.svg?style=flat-square)](https://neural-tinker.github.io/room-snap/)
 [![Zero Helpers](https://img.shields.io/badge/Home%20Assistant-Zero%20Helpers-18BCF2.svg?style=flat-square)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-v1.0.3-10b981.svg?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v1.0.4-10b981.svg?style=flat-square)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 
 Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.
 
 ![RoomSnap Feature Story](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/room-snap-story.gif)
 
+> **Try It Live in Your Browser (No Install Required):** Open the [**Interactive GitHub Pages Sandbox**](https://neural-tinker.github.io/room-snap/) to test **RoomSnap**, its Visual Editor, Sections 12-column grid sizing, Light/Dark themes, and 5 simulated Home Assistant entity domains right in your browser.
+>
 > **Full Live-Action Walkthrough Video:** Watch simulated clicks, live control adjustments, and interactive transitions in [`room-snap-story.mp4`](https://raw.githubusercontent.com/neural-tinker/room-snap/main/dist/room-snap-story.mp4).
 
 ---
 
 ## Highlights
 
-- **Scales from Single-Room Tablet (`target_room`) to Multi-Story Home (`target_floor` / `"all"`):** Bootstraps automatically from Home Assistant **Floors**, **Areas**, **Devices**, and **Entities**—supporting isolated single-room views with projected shared doorways, interactive floor tabs, and **2-Story Exploded Isometric Stack** views (`spans_two_floors` `Open to Below` volumes + rectilinear `UP`/`DN` staircases).
-- **In-Card Spatial Build Mode (Zero CAD or External Tools):** Snap **Rectangular**, **`"L"`-Shaped**, and **`"T"`-Shaped** rooms, **Stairs**, **Doors** (dual contact + deadbolt lock sensors), **Windows** (dual contact + motorized shade `%` louver drop), open-passage hidden walls, and 6-surface entity pins (`Ceiling`, `N/E/S/W Walls`, `Floor`) with live **Red / Green** snap validation, `Lock Zoom` framing, Scene/Script/Entity lookup, and Undo/Redo safety.
-- **Stationary Corner `"Control Panel"` HUD & Kiosk Safety:** Optional singleton 4-corner quick-access HUD (`control_panel`) with room switcher or single-room short-name medallions, automatic non-admin read-only protection (`hass.user.is_admin`), 2-step deadbolt/garage confirmation, 1-click read-only cross-dashboard blueprint copy (`Copy Layout Into This Card`), and YAML/JSON config export.
-- **100% Self-Contained (Zero Helpers), Safe Card-Owned Persistence & Cast Ready:** Single-file ES module (`room-snap.js`) with zero `input_*` helper dependencies, `<room-snap-editor>` in HA Edit Mode (`config-changed`) and the **Live Settings Gear** drawer (`room_snap_card_<card_id>` frontend storage + `localStorage` fallback with `0` `lovelace/config/save` dashboard rewrites), zero-lag `<hui-card-picker>` static preview, 12-column Sections sizing, and full-screen Panel & Google Cast scaling.
+- **100% Self-Contained (Zero Helpers):** Single-file ES module (`room-snap.js`) requiring zero `input_number`, `input_boolean`, `input_select`, or YAML helper packages.
+- **Native Edit Mode + Live Settings Gear:** Configure from Home Assistant's standard visual card editor **or** tune live at 60fps directly from wall tablets and kiosk displays via the subtle top-right **Settings Gear** drawer.
+- **Safe Persistence (`0` Dashboard Rewrites):** Saves shared card defaults via Home Assistant's native card editor (`config-changed`) and keeps Live Settings Gear overrides in card-owned state (`localStorage` + per-user `frontend/set_user_data`), leaving your Lovelace dashboard untouched.
+- **Zero-Lag Card Picker, Sections Grid & Cast Ready:** Instant static preview inside `<hui-card-picker>`, native 12-column Sections grid sizing (`getGridOptions()`), and automatic edge-to-edge scaling in Panel views and Google Cast (`<hc-main>`).
 
 ---
 
@@ -69,7 +72,7 @@ Automatic edge-to-edge full-viewport layout in Home Assistant Panel views and Go
 
 1. Download `room-snap.js` from the [latest release](https://github.com/neural-tinker/room-snap/releases/latest) and copy it to `<config>/www/community/room-snap/room-snap.js`.
 2. In Home Assistant, go to **Settings → Dashboards → ⋮ (top right) → Resources** and add:
-   - **URL:** `/local/community/room-snap/room-snap.js?v=1.0.3`
+   - **URL:** `/local/community/room-snap/room-snap.js?v=1.0.4`
    - **Resource type:** `JavaScript Module`
 
 ---

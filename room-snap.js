@@ -1,6 +1,6 @@
 /*!
  * RoomSnap (room-snap)
- * @version 1.0.3
+ * @version 1.0.4
  * @author neural-tinker
  * @license MIT
  * Copyright (c) 2026 neural-tinker
@@ -10,7 +10,7 @@
 export const CARD_TAG = "room-snap";
 export const EDITOR_TAG = `${CARD_TAG}-editor`;
 export const CARD_TITLE = "RoomSnap";
-export const CARD_VERSION = "1.0.3";
+export const CARD_VERSION = "1.0.4";
 export const CARD_DESCRIPTION =
   "Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.";
 export const CARD_PREFIX = "roomsnap";
@@ -6290,6 +6290,7 @@ async function saveOwnedCardStateToHass(hass, cardId, payload, useUserScope = fa
       key,
       value: norm,
     });
+    void updateBlueprintIndexInHass(hass, normId, norm);
     return true;
   } catch (err) {
     console.debug(
@@ -6297,6 +6298,49 @@ async function saveOwnedCardStateToHass(hass, cardId, payload, useUserScope = fa
       err?.message || err
     );
     return false;
+  }
+}
+
+const BLUEPRINT_INDEX_KEY = "room_snap_blueprint_index";
+
+async function fetchBlueprintIndexFromHass(hass) {
+  if (!hass || typeof hass.callWS !== "function") return {};
+  try {
+    const res = await hass.callWS({ type: "frontend/get_system_data", key: BLUEPRINT_INDEX_KEY });
+    if (res && res.value && typeof res.value === "object" && !Array.isArray(res.value)) {
+      return { ...res.value };
+    }
+  } catch (_) {
+    // Ignore when system_data is unavailable
+  }
+  return {};
+}
+
+async function updateBlueprintIndexInHass(hass, normId, norm) {
+  if (!hass || typeof hass.callWS !== "function" || (hass.user && !isHassAdminUser(hass))) {
+    return;
+  }
+  try {
+    const index = await fetchBlueprintIndexFromHass(hass);
+    if (norm?.cleared || !norm?.config) {
+      delete index[normId];
+    } else {
+      const cfg = norm.config;
+      const roomCount = Object.keys(cfg.rooms || {}).length;
+      index[normId] = {
+        cardId: normId,
+        cardTitle: cfg.title || CARD_TITLE,
+        roomCount,
+        updatedAt: norm.updated_at || Date.now(),
+      };
+    }
+    await hass.callWS({
+      type: "frontend/set_system_data",
+      key: BLUEPRINT_INDEX_KEY,
+      value: index,
+    });
+  } catch (_) {
+    // Non-fatal index sync error
   }
 }
 
@@ -7197,7 +7241,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     anchor.download = filename;
     anchor.rel = "noopener";
     anchor.style.display = "none";
-    document.body.appendChild(anchor);
+    this.shadowRoot?.appendChild(anchor);
     anchor.click();
     anchor.remove();
     setTimeout(() => {
@@ -7225,7 +7269,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       }
     }
 
-    if (!copied && typeof document !== "undefined") {
+    if (!copied && typeof document !== "undefined" && this.shadowRoot) {
       try {
         const ta = document.createElement("textarea");
         ta.value = serialized;
@@ -7234,7 +7278,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         ta.style.top = "-9999px";
         ta.style.left = "-9999px";
         ta.style.opacity = "0";
-        document.body.appendChild(ta);
+        this.shadowRoot.appendChild(ta);
         ta.focus();
         ta.select();
         ta.setSelectionRange(0, serialized.length);
@@ -7322,56 +7366,41 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._peerDiscoveryBusy = true;
     const runTask = (async () => {
       try {
-        const dashboards = [{ url_path: null, title: "Overview", mode: "storage" }];
-        const extraDashboards = await this._hass
-          .callWS({ type: "lovelace/dashboards/list" })
-          .catch(() => []);
-        if (Array.isArray(extraDashboards)) {
-          for (const d of extraDashboards) {
-            if (d && d.url_path) {
-              dashboards.push({
-                url_path: d.url_path,
-                title: d.title || d.url_path,
-                mode: d.mode || "storage",
-              });
-            }
-          }
+        const index = await fetchBlueprintIndexFromHass(this._hass);
+        const candidateIds = new Set(Object.keys(index || {}));
+        for (const cachedId of CARD_OWNED_STATE_CACHE.keys()) {
+          candidateIds.add(cachedId);
         }
 
+        const myNormId = myCardId ? normalizeOwnedStorageId(myCardId) : null;
         const peers = [];
-        for (const dash of dashboards) {
-          const tree = await this._hass
-            .callWS({ type: "lovelace/config", url_path: dash.url_path })
-            .catch(() => null);
-          if (!tree || typeof tree !== "object") continue;
+        let idx = 0;
+        for (const candidateId of candidateIds) {
+          const normId = normalizeOwnedStorageId(candidateId);
+          if (!normId || (myNormId && normId === myNormId)) continue;
+          const ownedPeer =
+            CARD_OWNED_STATE_CACHE.get(normId) ||
+            (await fetchOwnedCardStateFromHass(this._hass, normId, false));
+          if (!ownedPeer || ownedPeer.cleared || !ownedPeer.config) continue;
 
-          const found = collectCardsFromLovelaceNode(
-            tree,
-            (c) => c && c.type === `custom:${CARD_TAG}`
+          const effectiveConfig = mergeCardConfigWithOwnedState(
+            { type: `custom:${CARD_TAG}`, card_id: normId },
+            ownedPeer,
+            normId
           );
-          for (let idx = 0; idx < found.length; idx += 1) {
-            const entry = found[idx];
-            const c = entry.card;
-            if (myCardId && c.card_id && c.card_id === myCardId) continue;
-            let ownedPeer = null;
-            if (c.card_id) {
-              ownedPeer =
-                CARD_OWNED_STATE_CACHE.get(normalizeOwnedStorageId(c.card_id)) ||
-                (await fetchOwnedCardStateFromHass(this._hass, c.card_id, false));
-            }
-            const effectiveConfig = mergeCardConfigWithOwnedState(c, ownedPeer, c.card_id || null);
-            const roomCount = Object.keys(effectiveConfig.rooms || {}).length;
-            peers.push({
-              urlPath: dash.url_path,
-              dashboardTitle: dash.title || dash.url_path || "Overview",
-              viewLabel: entry.viewLabel,
-              cardId: c.card_id || null,
-              indexInDashboard: idx,
-              cardTitle: effectiveConfig.title || c.title || CARD_TITLE,
-              roomCount,
-              config: deepClone(effectiveConfig),
-            });
-          }
+          const roomCount = Object.keys(effectiveConfig.rooms || {}).length;
+          const meta = index?.[normId] || {};
+          peers.push({
+            urlPath: null,
+            dashboardTitle: "Saved Blueprint",
+            viewLabel: normId,
+            cardId: normId,
+            indexInDashboard: idx,
+            cardTitle: effectiveConfig.title || meta.cardTitle || CARD_TITLE,
+            roomCount,
+            config: deepClone(effectiveConfig),
+          });
+          idx += 1;
         }
 
         this._peerCards = peers;
@@ -7379,8 +7408,8 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         if (force) {
           this._blueprintStatus =
             peers.length > 0
-              ? `Scanned dashboards: ${peers.length} peer card${peers.length === 1 ? "" : "s"} available.`
-              : "Scanned dashboards: no other RoomSnap cards found yet.";
+              ? `Scanned saved blueprints: ${peers.length} peer card${peers.length === 1 ? "" : "s"} available.`
+              : "Scanned saved blueprints: no other saved RoomSnap layouts found yet.";
         }
         this._syncAdminEditorExtras();
       } finally {

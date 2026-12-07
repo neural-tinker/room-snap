@@ -1,0 +1,23 @@
+{
+  "slug": "room-snap",
+  "domain": "room_snap",
+  "target_type": "card",
+  "card_title": "RoomSnap",
+  "card_description": "Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.",
+  "version": "1.0.4",
+  "github_owner": "neural-tinker",
+  "repo_name": "room-snap",
+  "repo_url": "https://github.com/neural-tinker/room-snap",
+  "pages_url": "https://neural-tinker.github.io/room-snap/",
+  "bundles": [
+    {
+      "tag": "room-snap",
+      "title": "RoomSnap",
+      "candidates": [
+        "./room-snap.js",
+        "../room-snap.js"
+      ]
+    }
+  ],
+  "extra_entities": {}
+}
