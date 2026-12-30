@@ -3,12 +3,14 @@
   "domain": "room_snap",
   "target_type": "card",
   "card_title": "RoomSnap",
-  "card_description": "Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.",
-  "version": "1.0.4",
+  "card_description": "Self-contained, zero-helper Home Assistant custom Lovelace card. Assemble and interact with a live 2.5D pure-SVG isometric wireframe of **a single room**, **a specific floor**, or **your entire multi-story home** directly from your existing Home Assistant **Floors**, **Areas**, and **Entities**—with zero external CAD tools, 3D WebGL libraries, or manual coordinate typing.",
+  "version": "1.0.5",
   "github_owner": "neural-tinker",
   "repo_name": "room-snap",
   "repo_url": "https://github.com/neural-tinker/room-snap",
   "pages_url": "https://neural-tinker.github.io/room-snap/",
+  "custom_sandbox": true,
+  "use_generic_entities": false,
   "bundles": [
     {
       "tag": "room-snap",
@@ -19,5 +21,91 @@
       ]
     }
   ],
-  "extra_entities": {}
+  "extra_entities": {
+    "light.living_ceiling": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Living Ceiling",
+        "brightness": 220,
+        "icon": "mdi:ceiling-light"
+      }
+    },
+    "light.living_lamp": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Reading Lamp",
+        "brightness": 175,
+        "icon": "mdi:floor-lamp"
+      }
+    },
+    "light.kitchen_pendants": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Island Pendants",
+        "brightness": 200,
+        "icon": "mdi:ceiling-light-multiple"
+      }
+    },
+    "switch.coffee_bar": {
+      "state": "off",
+      "attributes": {
+        "friendly_name": "Coffee Bar",
+        "icon": "mdi:coffee-maker"
+      }
+    },
+    "light.foyer_sconce": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Foyer Sconce",
+        "brightness": 160,
+        "icon": "mdi:wall-sconce"
+      }
+    },
+    "lock.front_door": {
+      "state": "locked",
+      "attributes": {
+        "friendly_name": "Front Deadbolt",
+        "icon": "mdi:lock"
+      }
+    },
+    "binary_sensor.front_door": {
+      "state": "off",
+      "attributes": {
+        "friendly_name": "Front Door",
+        "device_class": "door"
+      }
+    },
+    "cover.living_shades": {
+      "state": "open",
+      "attributes": {
+        "friendly_name": "Patio Shades",
+        "current_position": 55,
+        "device_class": "shade"
+      }
+    },
+    "light.primary_lamp": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Suite Lamp",
+        "brightness": 180,
+        "icon": "mdi:lamp"
+      }
+    },
+    "fan.primary_fan": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Suite Fan",
+        "percentage": 60,
+        "icon": "mdi:ceiling-fan"
+      }
+    },
+    "light.loft_desk": {
+      "state": "on",
+      "attributes": {
+        "friendly_name": "Loft Desk",
+        "brightness": 210,
+        "icon": "mdi:desk-lamp"
+      }
+    }
+  }
 }

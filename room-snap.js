@@ -1,6 +1,6 @@
 /*!
  * RoomSnap (room-snap)
- * @version 1.0.4
+ * @version 1.0.5
  * @author neural-tinker
  * @license MIT
  * Copyright (c) 2026 neural-tinker
@@ -10,7 +10,7 @@
 export const CARD_TAG = "room-snap";
 export const EDITOR_TAG = `${CARD_TAG}-editor`;
 export const CARD_TITLE = "RoomSnap";
-export const CARD_VERSION = "1.0.4";
+export const CARD_VERSION = "1.0.5";
 export const CARD_DESCRIPTION =
   "Casual-first 2.5D isometric wireframe floorplan and single-room spatial dashboard.";
 export const CARD_PREFIX = "roomsnap";
@@ -105,10 +105,10 @@ export const CONTROL_PANEL_CORNERS = Object.freeze([
 export const DEFAULT_CONTROL_PANEL_CORNER = "top-left";
 
 export const CONTROL_PANEL_CORNER_META = Object.freeze({
-  "top-left": { label: "Top-Left", shortLabel: "↖ Top-Left" },
-  "top-right": { label: "Top-Right", shortLabel: "↗ Top-Right" },
-  "bottom-left": { label: "Bottom-Left", shortLabel: "↙ Bottom-Left" },
-  "bottom-right": { label: "Bottom-Right", shortLabel: "↘ Bottom-Right" },
+  "top-left": { label: "Top-Left", shortLabel: "Top-Left", icon: "mdi:arrow-top-left" },
+  "top-right": { label: "Top-Right", shortLabel: "Top-Right", icon: "mdi:arrow-top-right" },
+  "bottom-left": { label: "Bottom-Left", shortLabel: "Bottom-Left", icon: "mdi:arrow-bottom-left" },
+  "bottom-right": { label: "Bottom-Right", shortLabel: "Bottom-Right", icon: "mdi:arrow-bottom-right" },
 });
 
 /**
@@ -128,8 +128,10 @@ export function nextEntityActionOverride(currentOverride, globalDefault = "more-
 export const DEFAULT_CONFIG = Object.freeze({
   type: `custom:${CARD_TAG}`,
   card_id: null,
+  admin_lock: true,
   title: "Home Floorplan",
   show_header: true,
+  haptics: true,
   height_mode: "auto",
   card_height: 520,
   target_floor: "all",
@@ -172,6 +174,11 @@ export const EDITOR_SCHEMA = Object.freeze([
   {
     key: "show_header",
     label: "Show Header Overlay",
+    type: "boolean",
+  },
+  {
+    key: "haptics",
+    label: "Haptic Feedback",
     type: "boolean",
   },
   {
@@ -367,7 +374,105 @@ export const EDITOR_SCHEMA = Object.freeze([
   },
 ]);
 
-/* Inline standard MDI 24x24 vector paths (zero external icon/font dependencies) */
+export const USER_SPECIFIC_KEYS = Object.freeze(
+  new Set(
+    EDITOR_SCHEMA.filter((field) => field && field.scope === "user" && field.key).map(
+      (field) => field.key
+    )
+  )
+);
+export const HAS_USER_SPECIFIC_SETTINGS = USER_SPECIFIC_KEYS.size > 0;
+
+export const ICON_KEY_TO_MDI = Object.freeze({
+  lightbulb: "mdi:lightbulb-outline",
+  lamp: "mdi:lamp-outline",
+  floorLamp: "mdi:floor-lamp-outline",
+  ceilingLight: "mdi:ceiling-light-outline",
+  ledStrip: "mdi:led-strip-variant",
+  thermostat: "mdi:thermostat",
+  fan: "mdi:fan",
+  power: "mdi:power",
+  powerPlug: "mdi:power-plug-outline",
+  speaker: "mdi:speaker",
+  television: "mdi:television",
+  blinds: "mdi:blinds-horizontal",
+  garage: "mdi:garage",
+  garageOpen: "mdi:garage-open",
+  radiator: "mdi:radiator",
+  fire: "mdi:fire",
+  snowflake: "mdi:snowflake",
+  waterPercent: "mdi:water-percent",
+  flash: "mdi:flash-outline",
+  bell: "mdi:bell-outline",
+  cctv: "mdi:cctv",
+  robotVacuum: "mdi:robot-vacuum",
+  lock: "mdi:lock-outline",
+  lockOpen: "mdi:lock-open-variant-outline",
+  lockAlert: "mdi:lock-alert-outline",
+  motion: "mdi:motion-sensor",
+  doorOpen: "mdi:door-open",
+  doorClosed: "mdi:door-closed",
+  windowOpen: "mdi:window-open-variant",
+  windowClosed: "mdi:window-closed-variant",
+  stairs: "mdi:stairs",
+  palette: "mdi:palette-outline",
+  scriptText: "mdi:script-text-outline",
+  toggleSwitch: "mdi:toggle-switch-outline",
+  toggleSwitchOff: "mdi:toggle-switch-off-outline",
+  gestureTapButton: "mdi:gesture-tap-button",
+  formatListBulleted: "mdi:format-list-bulleted",
+  tuneVariant: "mdi:tune-variant",
+  timerOutline: "mdi:timer-outline",
+  formTextbox: "mdi:form-textbox",
+  sensor: "mdi:eye-outline",
+  info: "mdi:information-outline",
+  cancel: "mdi:cancel",
+});
+
+export function resolveEntityMdiIcon(ent) {
+  const explicit = typeof ent?.icon === "string" ? ent.icon.trim() : "";
+  if (explicit && /^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(explicit)) {
+    return explicit;
+  }
+  return ICON_KEY_TO_MDI[ent?.iconKey] || "mdi:eye-outline";
+}
+
+export function formatHaEntityState(hass, stateObj, overrideState) {
+  if (!stateObj) return "Unavailable";
+  if (hass && typeof hass.formatEntityState === "function") {
+    try {
+      const formatted = hass.formatEntityState(stateObj, overrideState);
+      if (typeof formatted === "string" && formatted.trim()) return formatted;
+    } catch (_) {}
+  }
+  const raw = overrideState !== undefined ? overrideState : stateObj.state;
+  const unit = stateObj.attributes?.unit_of_measurement;
+  return unit ? `${raw} ${unit}` : String(raw ?? "Unavailable");
+}
+
+export function formatHaEntityAttributeValue(hass, stateObj, attribute, overrideValue) {
+  if (!stateObj) return "";
+  if (hass && typeof hass.formatEntityAttributeValue === "function") {
+    try {
+      const formatted = hass.formatEntityAttributeValue(stateObj, attribute, overrideValue);
+      if (typeof formatted === "string" && formatted.trim()) return formatted;
+    } catch (_) {}
+  }
+  const val = overrideValue !== undefined ? overrideValue : stateObj.attributes?.[attribute];
+  return val === undefined || val === null ? "" : String(val);
+}
+
+export function formatHaEntityName(hass, stateObj, fallbackName = "") {
+  if (stateObj && hass && typeof hass.formatEntityName === "function") {
+    try {
+      const formatted = hass.formatEntityName(stateObj);
+      if (typeof formatted === "string" && formatted.trim()) return formatted.trim();
+    } catch (_) {}
+  }
+  return stateObj?.attributes?.friendly_name || fallbackName || stateObj?.entity_id || "";
+}
+
+/* Inline standard MDI 24x24 vector paths (for pure 2.5D SVG scene pins) */
 export const MDI_PATHS = Object.freeze({
   lightbulb:
     "M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z",
@@ -4771,8 +4876,11 @@ export function reconcileFloorplanModel(config = {}, hass = null, registryFallba
         Number.isFinite(Number(ov.ry)) &&
         (!ov.area_id || ov.area_id === roomId);
 
-      const friendlyName =
-        stateObj?.attributes?.friendly_name || regEntry?.name || regEntry?.original_name || eId;
+      const friendlyName = formatHaEntityName(
+        hass,
+        stateObj,
+        regEntry?.name || regEntry?.original_name || eId
+      );
       const surface = normalizeEntitySurface(ov?.elevation, domain);
       const rawOrder = Number(ov?.order);
       const order = Number.isFinite(rawOrder) ? rawOrder : Infinity;
@@ -5355,6 +5463,10 @@ export function sanitizeConfigForSave(rawConfig = {}) {
   }
   clean.type = `custom:${CARD_TAG}`;
   clean.card_id = rawConfig.card_id || null;
+  clean.admin_lock =
+    rawConfig.admin_lock !== undefined ? Boolean(rawConfig.admin_lock) : DEFAULT_CONFIG.admin_lock;
+  clean.haptics =
+    rawConfig.haptics !== undefined ? Boolean(rawConfig.haptics) : DEFAULT_CONFIG.haptics;
   clean.grid_snap = Number(clean.grid_snap) || DEFAULT_CONFIG.grid_snap;
   clean.card_height = Math.min(900, Math.max(260, Number(clean.card_height) || DEFAULT_CONFIG.card_height));
   clean.wall_height = cleanNumber(Math.min(2.8, Math.max(0.6, Number(clean.wall_height) || DEFAULT_CONFIG.wall_height)), 2);
@@ -6212,6 +6324,52 @@ function writeLocalConfigOverride(cardId, payloadOrConfig) {
   }
 }
 
+function getAdminLockStorageKey(cardId) {
+  return `${STORAGE_PREFIX}_lock_${normalizeOwnedStorageId(cardId)}`;
+}
+
+function readLocalAdminLockOverride(cardId) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(getAdminLockStorageKey(cardId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || typeof parsed.admin_lock !== "boolean") {
+      return null;
+    }
+    return {
+      updated_at: Number(parsed.updated_at) || 0,
+      admin_lock: Boolean(parsed.admin_lock),
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeLocalAdminLockOverride(cardId, adminLock, updatedAt = Date.now()) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(
+      getAdminLockStorageKey(cardId),
+      JSON.stringify({
+        updated_at: Number(updatedAt) || Date.now(),
+        admin_lock: Boolean(adminLock),
+      })
+    );
+  } catch (_) {
+    // Ignore storage quota or private-browsing restrictions
+  }
+}
+
+function clearLocalAdminLockOverride(cardId) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.removeItem(getAdminLockStorageKey(cardId));
+  } catch (_) {
+    // Ignore storage errors
+  }
+}
+
 function clearLocalConfigOverride(cardId) {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
@@ -6221,40 +6379,126 @@ function clearLocalConfigOverride(cardId) {
   }
 }
 
-async function fetchOwnedCardStateFromHass(hass, cardId, allowUserFallback = false) {
+/**
+ * Home Assistant Companion App Haptics (`window` `CustomEvent("haptic")`, zero audio).
+ * Official HA `HapticType` values: "light", "medium", "heavy", "selection",
+ * "success", "warning", "failure".
+ */
+const VALID_HAPTIC_TYPES = Object.freeze(
+  new Set(["light", "medium", "heavy", "selection", "success", "warning", "failure"])
+);
+const HAPTIC_SELECTION_THROTTLE_MS = 50;
+const HAPTIC_PENDING_DEFAULT_TTL_MS = 8000;
+
+function isHapticTargetDisabled(el) {
+  if (!el || typeof el !== "object") return true;
+  if (el.disabled === true) return true;
+  if (typeof el.matches === "function" && el.matches(":disabled")) return true;
+  if (typeof el.getAttribute === "function" && el.getAttribute("aria-disabled") === "true") {
+    return true;
+  }
+  if (typeof el.closest === "function" && el.closest("[disabled], [aria-disabled='true']")) {
+    return true;
+  }
+  return false;
+}
+
+function dispatchCompanionHaptic(type = "light") {
+  if (typeof window === "undefined" || !VALID_HAPTIC_TYPES.has(type)) return;
+  window.dispatchEvent(new CustomEvent("haptic", { detail: type }));
+}
+
+const CARD_OWNED_FETCHED_SET = new Set();
+const USER_OWNED_STATE_CACHE = new Map();
+
+function getUserOwnedCacheKey(normId, hass) {
+  const uid = String(hass?.user?.id || "anon");
+  return `${normId}:${uid}`;
+}
+
+function resolveSharedAccessPolicy(rawIncoming, systemOwnedPayload, cardId) {
+  const lookupId = cardId || "default";
+  const baseMerged = mergeCardConfigWithOwnedState(
+    rawIncoming || {},
+    systemOwnedPayload || null,
+    lookupId
+  );
+  const localLockEnv = readLocalAdminLockOverride(lookupId);
+  const sysUpdatedAt = Number(systemOwnedPayload?.updated_at) || 0;
+  const adminLock =
+    localLockEnv !== null &&
+    (!systemOwnedPayload || (Number(localLockEnv.updated_at) || 0) >= sysUpdatedAt)
+      ? Boolean(localLockEnv.admin_lock)
+      : Boolean(baseMerged.admin_lock !== false);
+  const gearVisibility = baseMerged.gear_visibility || DEFAULT_CONFIG.gear_visibility;
+  return {
+    adminLock,
+    gearVisibility,
+    baseMerged,
+  };
+}
+
+async function fetchUserOwnedCardStateFromHass(hass, cardId) {
+  if (!hass || typeof hass.callWS !== "function") return null;
+  const normId = normalizeOwnedStorageId(cardId);
+  const key = getOwnedSystemDataKey(normId);
+  const userCacheKey = getUserOwnedCacheKey(normId, hass);
+  try {
+    const userRes = await hass.callWS({ type: "frontend/get_user_data", key });
+    if (userRes && Object.prototype.hasOwnProperty.call(userRes, "value")) {
+      const userNorm = normalizeOwnedPayload(userRes.value);
+      if (userNorm && !userNorm.cleared) {
+        USER_OWNED_STATE_CACHE.set(userCacheKey, userNorm);
+        return userNorm;
+      }
+      USER_OWNED_STATE_CACHE.delete(userCacheKey);
+    }
+  } catch (_) {
+    // Ignore unsupported user_data WS environments
+  }
+  return null;
+}
+
+async function fetchOwnedCardStateFromHass(
+  hass,
+  cardId,
+  allowUserFallback = false,
+  rawIncomingConfig = null
+) {
   if (!hass || typeof hass.callWS !== "function") return null;
   const normId = normalizeOwnedStorageId(cardId);
   const key = getOwnedSystemDataKey(normId);
 
-  if (allowUserFallback) {
-    try {
-      const userRes = await hass.callWS({ type: "frontend/get_user_data", key });
-      if (userRes && Object.prototype.hasOwnProperty.call(userRes, "value")) {
-        const userNorm = normalizeOwnedPayload(userRes.value);
-        if (userNorm && !userNorm.cleared) {
-          return userNorm;
-        }
-      }
-    } catch (_) {
-      // Fall through to shared system data
-    }
-  }
-
+  let sysParsed = CARD_OWNED_STATE_CACHE.get(normId) || null;
   try {
     const res = await hass.callWS({ type: "frontend/get_system_data", key });
+    CARD_OWNED_FETCHED_SET.add(normId);
     if (res && Object.prototype.hasOwnProperty.call(res, "value")) {
-      const parsed = normalizeOwnedPayload(res.value);
-      if (parsed) {
-        CARD_OWNED_STATE_CACHE.set(normId, parsed);
+      sysParsed = normalizeOwnedPayload(res.value);
+      if (sysParsed) {
+        CARD_OWNED_STATE_CACHE.set(normId, sysParsed);
       } else {
         CARD_OWNED_STATE_CACHE.delete(normId);
       }
-      return parsed;
     }
   } catch (_) {
+    CARD_OWNED_FETCHED_SET.add(normId);
     // Unsupported or offline WS environment — rely on local/incoming config
   }
-  return null;
+
+  const isNonAdmin = Boolean(hass.user && !isHassAdminUser(hass));
+  const policy = resolveSharedAccessPolicy(rawIncomingConfig || {}, sysParsed, cardId);
+  const effectiveAllowUser =
+    Boolean(allowUserFallback) ||
+    (isNonAdmin && !policy.adminLock && policy.gearVisibility === "everyone");
+
+  if (isNonAdmin && effectiveAllowUser) {
+    await fetchUserOwnedCardStateFromHass(hass, cardId);
+  } else if (isNonAdmin) {
+    USER_OWNED_STATE_CACHE.delete(getUserOwnedCacheKey(normId, hass));
+  }
+
+  return sysParsed;
 }
 
 async function saveOwnedCardStateToHass(hass, cardId, payload, useUserScope = false) {
@@ -6265,6 +6509,7 @@ async function saveOwnedCardStateToHass(hass, cardId, payload, useUserScope = fa
   if (!norm) return false;
 
   if (useUserScope) {
+    USER_OWNED_STATE_CACHE.set(getUserOwnedCacheKey(normId, hass), norm);
     try {
       await hass.callWS({
         type: "frontend/set_user_data",
@@ -6285,6 +6530,7 @@ async function saveOwnedCardStateToHass(hass, cardId, payload, useUserScope = fa
 
   try {
     CARD_OWNED_STATE_CACHE.set(normId, norm);
+    CARD_OWNED_FETCHED_SET.add(normId);
     await hass.callWS({
       type: "frontend/set_system_data",
       key,
@@ -6344,18 +6590,19 @@ async function updateBlueprintIndexInHass(hass, normId, norm) {
   }
 }
 
+const INLINE_ASSETS = Object.freeze({});
+
 /**
  * Resolves a canonical `/local/cards/room-snap/assets/...` URL against the
  * Home Assistant origin so cross-origin Google Cast receivers (`cast.home-assistant.io`)
- * never 404 against the receiver origin.
+ * and HACS / Marketplace bundles never 404 against the receiver origin.
  */
-export const INLINE_ASSETS = Object.freeze({});
-
-function __resolveInlineOrCommunityAsset(relativePath) {
+export function resolveAssetUrl(relativePath, hass = null) {
   const clean = String(relativePath || "").replace(/^\/+/, "");
   if (clean && Object.prototype.hasOwnProperty.call(INLINE_ASSETS, clean)) {
     return INLINE_ASSETS[clean];
   }
+
   try {
     if (
       typeof import.meta !== "undefined" &&
@@ -6366,18 +6613,10 @@ function __resolveInlineOrCommunityAsset(relativePath) {
       const moduleDir = new URL("./", import.meta.url);
       return clean ? new URL(`assets/${clean}`, moduleDir).href : new URL("assets", moduleDir).href;
     }
-  } catch (_) {}
-  return null;
-}
+  } catch (_) {
+    // Fall through to canonical /local/cards/room-snap/assets resolution
+  }
 
-function resolveAssetUrl(relativePath, hass = null) {
-  const inlinedOrCommunity = __resolveInlineOrCommunityAsset(relativePath);
-  if (inlinedOrCommunity) return inlinedOrCommunity;
-  return __legacyResolveAssetUrl(relativePath, hass);
-}
-
-function __legacyResolveAssetUrl(relativePath, hass = null) {
-  const clean = String(relativePath || "").replace(/^\/+/, "");
   const canonicalPath = clean ? `${ASSET_BASE_URL}/${clean}` : ASSET_BASE_URL;
 
   if (hass && typeof hass.hassUrl === "function") {
@@ -6415,11 +6654,10 @@ function __legacyResolveAssetUrl(relativePath, hass = null) {
 }
 
 /**
- * Returns `true` when the active Home Assistant session belongs to an Administrator or Owner.
+ * Returns `true` strictly when the active Home Assistant session belongs to an Administrator (`is_admin === true`).
  */
 export function isHassAdminUser(hass) {
-  if (!hass || !hass.user || typeof hass.user !== "object") return false;
-  return Boolean(hass.user.is_admin || hass.user.is_owner);
+  return Boolean(hass && hass.user && typeof hass.user === "object" && hass.user.is_admin === true);
 }
 
 /**
@@ -6614,37 +6852,151 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._userEditedInSession = false;
     this._hydratedOwnedForCardId = null;
     this._hass = null;
+    this._lovelace = null;
     this._rendered = false;
+    this._hapticsBound = false;
+    this._lastSelectionHaptic = 0;
     this._floorOptionsSig = "";
     this._roomOptionsSig = "";
+    this._blueprintOptionsSig = "";
     this._peerCards = [];
     this._peerDiscoveryBusy = false;
     this._peerDiscoveredForCardId = null;
     this._blueprintStatus = "";
     this._exportFormat = "yaml";
     this._exportStatus = "";
+    this._revokeBlobTimers = new Set();
   }
 
   connectedCallback() {
     this._syncSurfaceTheme();
     if (this._rendered) {
+      this._syncAdminLockVisibility();
       this._syncAdminEditorExtras();
       this._hydrateEditorOwnedState();
       this._discoverPeerCards(false);
     }
   }
 
+  disconnectedCallback() {
+    for (const tid of this._revokeBlobTimers) {
+      clearTimeout(tid);
+    }
+    this._revokeBlobTimers.clear();
+    if (!this.shadowRoot) return;
+    for (const sel of this.shadowRoot.querySelectorAll("select")) {
+      if (sel._forgeFlushTimer) {
+        clearTimeout(sel._forgeFlushTimer);
+        sel._forgeFlushTimer = null;
+      }
+    }
+  }
+
+  _initHaptics() {
+    if (this._hapticsBound || !this.shadowRoot) return;
+    this._hapticsBound = true;
+    this.shadowRoot.addEventListener(
+      "click",
+      (e) => {
+        if (e.__forgeHapticHandled) return;
+        const el = e.composedPath().find((n) => n?.dataset?.haptic);
+        if (!el || isHapticTargetDisabled(el)) return;
+        e.__forgeHapticHandled = true;
+        this._haptic(el.dataset.haptic);
+      },
+      { capture: true }
+    );
+  }
+
+  _haptic(type = "light") {
+    if (this._config?.haptics === false) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (!VALID_HAPTIC_TYPES.has(type)) return;
+    if (type === "selection") {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - (this._lastSelectionHaptic || 0) < HAPTIC_SELECTION_THROTTLE_MS) return;
+      this._lastSelectionHaptic = now;
+    }
+    dispatchCompanionHaptic(type);
+  }
+
+  _isCurrentUserAdmin() {
+    if (this._hass && this._hass.user) {
+      return isHassAdminUser(this._hass);
+    }
+    return this.dataset?.role !== "live-editor" && this.dataset?.liveDrawer !== "true";
+  }
+
+  _isVisibleAdminUser() {
+    return isHassAdminUser(this._hass);
+  }
+
+  _isRestrictedNonAdmin() {
+    return Boolean(this._config?.admin_lock !== false) && !this._isCurrentUserAdmin();
+  }
+
+  _isSelectBusy(selectEl) {
+    if (!selectEl) return false;
+    if (Date.now() - (selectEl._forgePointerTs || 0) < 650) return true;
+    if (typeof selectEl.matches === "function" && selectEl.matches(":focus-within")) return true;
+    return this.shadowRoot?.activeElement === selectEl;
+  }
+
+  _bindSelectInteractionGuard(selectEl, onFlush) {
+    if (!selectEl || selectEl._forgeSelectGuardBound) return;
+    selectEl._forgeSelectGuardBound = true;
+    const markPointer = () => {
+      selectEl._forgePointerTs = Date.now();
+    };
+    selectEl.addEventListener("pointerdown", markPointer, { passive: true });
+    selectEl.addEventListener("touchstart", markPointer, { passive: true });
+    selectEl.addEventListener("focusout", () => {
+      if (selectEl._forgeFlushTimer) {
+        clearTimeout(selectEl._forgeFlushTimer);
+      }
+      selectEl._forgeFlushTimer = setTimeout(() => {
+        selectEl._forgeFlushTimer = null;
+        if (!this.isConnected || this._isSelectBusy(selectEl)) return;
+        if (selectEl.dataset.pendingHassSync === "true") {
+          delete selectEl.dataset.pendingHassSync;
+          onFlush();
+        }
+      }, 90);
+    });
+  }
+
   set hass(hass) {
+    if (this._hass === hass) return;
+    const prevHass = this._hass;
     this._hass = hass;
-    if (this._rendered) {
+    if (!this._rendered) return;
+
+    const userChanged =
+      !prevHass ||
+      prevHass.user?.id !== hass?.user?.id ||
+      prevHass.user?.is_admin !== hass?.user?.is_admin ||
+      Boolean(prevHass.callWS) !== Boolean(hass?.callWS);
+    const themeChanged =
+      !prevHass ||
+      prevHass.selectedTheme !== hass?.selectedTheme ||
+      prevHass.themes?.darkMode !== hass?.themes?.darkMode;
+    const registryChanged =
+      !prevHass || prevHass.floors !== hass?.floors || prevHass.areas !== hass?.areas;
+
+    if (themeChanged) {
       this._syncSurfaceTheme();
+    }
+    if (registryChanged) {
       this._refreshDynamicRoomOptions();
       this._refreshDynamicFloorOptions();
+    }
+    if (userChanged) {
+      this._syncAdminLockVisibility();
       this._syncAdminEditorExtras();
-      if (this.isConnected) {
-        this._hydrateEditorOwnedState();
-        this._discoverPeerCards(false);
-      }
+    }
+    if (this.isConnected && userChanged) {
+      this._hydrateEditorOwnedState();
+      this._discoverPeerCards(false);
     }
   }
 
@@ -6652,21 +7004,38 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     return this._hass;
   }
 
+  set lovelace(lovelace) {
+    this._lovelace = lovelace;
+  }
+
+  get lovelace() {
+    return this._lovelace;
+  }
+
   setConfig(config) {
     const incoming = deepClone(config || {});
     this._rawIncomingConfig = deepClone(incoming);
     const resolvedCardId = incoming.card_id || this._config?.card_id || null;
-    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const inLiveDrawer = this.dataset?.liveDrawer === "true" || this.dataset?.role === "live-editor";
 
     if (!inLiveDrawer && !this._userEditedInSession) {
       const lookupId = resolvedCardId || "default";
-      const cachedOwned = CARD_OWNED_STATE_CACHE.get(normalizeOwnedStorageId(lookupId)) || null;
-      const incomingGearVis = incoming.gear_visibility || DEFAULT_CONFIG.gear_visibility;
+      const normLookup = normalizeOwnedStorageId(lookupId);
+      const cachedOwned = CARD_OWNED_STATE_CACHE.get(normLookup) || null;
+      const policy = resolveSharedAccessPolicy(incoming, cachedOwned, lookupId);
       const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
       const allowLocal =
-        !(isKnownNonAdmin && incomingGearVis !== "everyone") && incomingGearVis !== "hidden";
+        !(isKnownNonAdmin && (policy.adminLock || policy.gearVisibility !== "everyone")) &&
+        policy.gearVisibility !== "hidden";
+      const userCached =
+        isKnownNonAdmin && allowLocal
+          ? USER_OWNED_STATE_CACHE.get(getUserOwnedCacheKey(normLookup, this._hass)) || null
+          : null;
       const localOwned = allowLocal ? readLocalConfigOverride(lookupId) : null;
-      const bestOwned = pickFresherOwnedPayload(cachedOwned, localOwned);
+      const bestOwned = pickFresherOwnedPayload(
+        cachedOwned,
+        pickFresherOwnedPayload(userCached, localOwned)
+      );
       const merged = mergeCardConfigWithOwnedState(incoming, bestOwned, lookupId);
       this._config = {
         ...merged,
@@ -6688,6 +7057,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._refreshDynamicRoomOptions();
     this._refreshDynamicFloorOptions();
     this._syncControlsFromConfig();
+    this._syncAdminLockVisibility();
     this._syncAdminEditorExtras();
     if (this.isConnected) {
       this._hydrateEditorOwnedState();
@@ -6700,6 +7070,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   async _hydrateEditorOwnedState() {
     if (
       this.dataset?.liveDrawer === "true" ||
+      this.dataset?.role === "live-editor" ||
       this._userEditedInSession ||
       !this._hass ||
       typeof this._hass.callWS !== "function"
@@ -6712,8 +7083,18 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     if (this._hydratedOwnedForCardId === normId) return;
     this._hydratedOwnedForCardId = normId;
 
-    const fetched = await fetchOwnedCardStateFromHass(this._hass, lookupId, false);
-    if (!fetched || this._userEditedInSession || this.dataset?.liveDrawer === "true") {
+    const fetched = await fetchOwnedCardStateFromHass(
+      this._hass,
+      lookupId,
+      false,
+      this._rawIncomingConfig || this._config
+    );
+    if (
+      !fetched ||
+      this._userEditedInSession ||
+      this.dataset?.liveDrawer === "true" ||
+      this.dataset?.role === "live-editor"
+    ) {
       return;
     }
 
@@ -6730,6 +7111,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       this._refreshDynamicRoomOptions();
       this._refreshDynamicFloorOptions();
       this._syncControlsFromConfig();
+      this._syncAdminLockVisibility();
       this._syncAdminEditorExtras();
     }
   }
@@ -6752,7 +7134,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         :host {
           display: block;
           box-sizing: border-box;
-          font-family: var(--paper-font-body1_-_font-family, system-ui, -apple-system, sans-serif);
+          font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, system-ui, -apple-system, sans-serif));
           color-scheme: dark;
           --ed-text: #f8fafc;
           --ed-label: #e2e8f0;
@@ -6777,6 +7159,45 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
           --ed-hint-border: rgba(2, 132, 199, 0.28);
           --ed-accent: var(--primary-color, #0284c7);
         }
+        ha-icon {
+          --mdc-icon-size: 16px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .admin-lock-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 9px 11px;
+          margin-bottom: 12px;
+          border-radius: 9px;
+          border: 1px solid var(--ed-hint-border);
+          background: var(--ed-hint-bg);
+        }
+        .admin-lock-row[hidden],
+        .launch-build-bar[hidden],
+        .control-row[hidden],
+        .kiosk-notice[hidden],
+        .sync-panel[hidden],
+        .editor-hint[hidden],
+        .editor-footer[hidden] {
+          display: none !important;
+        }
+        .admin-lock-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 13px;
+          font-weight: 700;
+          color: var(--ed-text);
+          cursor: pointer;
+        }
+        .admin-lock-label ha-icon {
+          color: var(--ed-accent);
+        }
         .editor-root {
           display: flex;
           flex-direction: column;
@@ -6785,9 +7206,6 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         }
         .launch-build-bar {
           margin-bottom: 10px;
-        }
-        .launch-build-bar[hidden] {
-          display: none;
         }
         .launch-build-btn {
           appearance: none;
@@ -6862,6 +7280,17 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         select:focus {
           border-color: var(--ed-accent);
         }
+        input[type="text"]:focus-visible,
+        select:focus-visible,
+        input[type="range"]:focus-visible,
+        input[type="checkbox"]:focus-visible,
+        .launch-build-btn:focus-visible,
+        .sync-btn:focus-visible,
+        .export-fmt-btn:focus-visible,
+        .reset-btn:focus-visible {
+          outline: 2px solid var(--ed-accent);
+          outline-offset: 2px;
+        }
         input[type="range"] {
           width: 100%;
           accent-color: var(--ed-accent);
@@ -6884,9 +7313,6 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
           flex-direction: column;
           gap: 8px;
         }
-        .sync-panel[hidden] {
-          display: none;
-        }
         .sync-title-row {
           display: flex;
           align-items: center;
@@ -6898,6 +7324,10 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         }
         .sync-btn {
           appearance: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
           padding: 6px 10px;
           border-radius: 7px;
           border: 1px solid var(--ed-border);
@@ -6956,9 +7386,6 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
           border: 1px solid rgba(245, 158, 11, 0.42);
           color: var(--ed-text);
         }
-        .kiosk-notice[hidden] {
-          display: none;
-        }
         .editor-hint {
           margin-top: 8px;
           font-size: 11.5px;
@@ -6978,6 +7405,9 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         }
         .reset-btn {
           appearance: none;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
           border: 1px solid rgba(239, 68, 68, 0.55);
           background: rgba(239, 68, 68, 0.14);
           color: #f87171;
@@ -6996,9 +7426,35 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
           border-color: rgba(239, 68, 68, 0.8);
         }
       </style>
+      <div class="admin-lock-row" data-role="admin-lock-row" hidden>
+        <label
+          class="admin-lock-label"
+          for="ctrl-admin_lock"
+          title="When checked, non-admin users cannot view or modify card settings"
+        >
+          <ha-icon icon="mdi:shield-lock-outline" aria-hidden="true"></ha-icon>
+          <span>Admin Lock</span>
+        </label>
+        <input
+          type="checkbox"
+          id="ctrl-admin_lock"
+          data-key="admin_lock"
+          data-role="admin-lock"
+          data-haptic="light"
+          aria-label="Admin Lock"
+        />
+      </div>
       <div class="launch-build-bar" data-role="live-build-launcher" hidden>
-        <button type="button" class="launch-build-btn" data-role="launch-build-mode">
-          <span>✎ Open Spatial Build Mode</span>
+        <button
+          type="button"
+          class="launch-build-btn"
+          data-role="launch-build-mode"
+          data-haptic="light"
+          aria-label="Open Spatial Build Mode"
+          title="Open Spatial Build Mode"
+        >
+          <ha-icon icon="mdi:pencil-outline" aria-hidden="true"></ha-icon>
+          <span>Open Spatial Build Mode</span>
         </button>
       </div>
       <div class="editor-root" data-role="editor-controls"></div>
@@ -7009,16 +7465,18 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         <div class="sync-title-row">
           <span>Export / Backup Config</span>
           <div class="export-format-group" role="group" aria-label="Export Format">
-            <button type="button" class="export-fmt-btn" data-export-format="yaml" data-active="true">YAML</button>
-            <button type="button" class="export-fmt-btn" data-export-format="json" data-active="false">JSON</button>
+            <button type="button" class="export-fmt-btn" data-export-format="yaml" data-active="true" data-haptic="light" title="Export as YAML" aria-label="Export as YAML">YAML</button>
+            <button type="button" class="export-fmt-btn" data-export-format="json" data-active="false" data-haptic="light" title="Export as JSON" aria-label="Export as JSON">JSON</button>
           </div>
         </div>
         <div class="export-btn-row">
-          <button type="button" class="sync-btn" data-role="download-config-btn">
-            ⬇ Download Config
+          <button type="button" class="sync-btn" data-role="download-config-btn" data-haptic="light" title="Download Config" aria-label="Download Config">
+            <ha-icon icon="mdi:download-outline" aria-hidden="true"></ha-icon>
+            <span>Download Config</span>
           </button>
-          <button type="button" class="sync-btn" data-role="copy-config-btn">
-            ⧉ Copy Config to Clipboard
+          <button type="button" class="sync-btn" data-role="copy-config-btn" data-haptic="light" title="Copy Config to Clipboard" aria-label="Copy Config to Clipboard">
+            <ha-icon icon="mdi:content-copy" aria-hidden="true"></ha-icon>
+            <span>Copy Config to Clipboard</span>
           </button>
         </div>
         <div class="sync-status" data-role="export-config-status" hidden></div>
@@ -7026,33 +7484,58 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       <div class="sync-panel" data-role="blueprint-sync-panel" hidden>
         <div class="sync-title-row">
           <span>Copy Floorplan Blueprint</span>
-          <button type="button" class="sync-btn" data-role="refresh-peers-btn" style="padding:3px 8px;font-size:11px;">
-            ↻ Scan Dashboards
+          <button type="button" class="sync-btn" data-role="refresh-peers-btn" data-haptic="light" title="Scan Dashboards" aria-label="Scan Dashboards" style="padding:3px 8px;font-size:11px;">
+            <ha-icon icon="mdi:refresh" aria-hidden="true"></ha-icon>
+            <span>Scan Dashboards</span>
           </button>
         </div>
         <div data-role="blueprint-copy-group" style="display:flex;flex-direction:column;gap:6px;" hidden>
           <select data-role="blueprint-source-select" aria-label="Source RoomSnap Card"></select>
-          <button type="button" class="sync-btn" data-role="copy-blueprint-btn">
-            Copy Layout Into This Card
+          <button type="button" class="sync-btn" data-role="copy-blueprint-btn" data-haptic="light" title="Copy Layout Into This Card" aria-label="Copy Layout Into This Card">
+            <ha-icon icon="mdi:content-duplicate" aria-hidden="true"></ha-icon>
+            <span>Copy Layout Into This Card</span>
           </button>
         </div>
         <div class="sync-status" data-role="blueprint-sync-status"></div>
       </div>
-      <div class="editor-hint">
+      <div class="editor-hint" data-role="editor-hint">
         Tip: Turn off <strong>Show On-Canvas Build Button</strong> once your layout is ready so phones &amp; wall tablets stay locked; Admins can still launch Build Mode here or via Edit Mode.
       </div>
-      <div class="editor-footer">
-        <button type="button" class="reset-btn" data-role="reset-defaults">
-          Reset to Defaults
+      <div class="editor-footer" data-role="editor-footer">
+        <button
+          type="button"
+          class="reset-btn"
+          data-role="reset-defaults"
+          data-haptic="heavy"
+          title="Reset card settings to defaults"
+          aria-label="Reset to Defaults"
+        >
+          <ha-icon icon="mdi:restore" aria-hidden="true"></ha-icon>
+          <span>Reset to Defaults</span>
         </button>
       </div>
     `;
+
+    this._initHaptics();
+
+    const adminLockInput = this.shadowRoot.querySelector('[data-role="admin-lock"]');
+    adminLockInput?.addEventListener("change", () => {
+      if (!this._isCurrentUserAdmin()) {
+        adminLockInput.checked = Boolean(this._config?.admin_lock ?? DEFAULT_CONFIG.admin_lock);
+        return;
+      }
+      this._updateField("admin_lock", adminLockInput.checked);
+    });
 
     const container = this.shadowRoot.querySelector('[data-role="editor-controls"]');
 
     for (const field of EDITOR_SCHEMA) {
       const row = document.createElement("div");
       row.className = field.type === "boolean" ? "control-row inline" : "control-row";
+      row.dataset.scope = field.scope === "user" ? "user" : "card";
+      if (field.scope === "user") {
+        row.dataset.userSetting = "true";
+      }
 
       if (field.type === "boolean") {
         const label = document.createElement("label");
@@ -7064,8 +7547,14 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         input.type = "checkbox";
         input.id = `ctrl-${field.key}`;
         input.dataset.key = field.key;
+        if (field.key !== "haptics") {
+          input.dataset.haptic = "light";
+        }
         input.addEventListener("change", () => {
           this._updateField(field.key, input.checked);
+          if (field.key === "haptics" && input.checked) {
+            this._haptic("light");
+          }
         });
 
         row.append(label, input);
@@ -7093,6 +7582,10 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         input.addEventListener("input", () => {
           const numericVal = cleanNumber(Number(input.value), 2);
           badge.textContent = `${numericVal}${field.unit || ""}`;
+          if (String(numericVal) !== input.dataset.lastStepVal) {
+            input.dataset.lastStepVal = String(numericVal);
+            this._haptic("selection");
+          }
           this._updateField(field.key, numericVal);
         });
 
@@ -7114,7 +7607,13 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
           optionEl.textContent = opt.label;
           select.appendChild(optionEl);
         }
+        if (field.dynamicRoomOptions) {
+          this._bindSelectInteractionGuard(select, () => this._refreshDynamicRoomOptions());
+        } else if (field.dynamicFloorOptions) {
+          this._bindSelectInteractionGuard(select, () => this._refreshDynamicFloorOptions());
+        }
         select.addEventListener("change", () => {
+          this._haptic("selection");
           if (field.isControlPanelCorner) {
             if (select.value === "none") {
               this._updateField("control_panel", null);
@@ -7158,9 +7657,16 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       container.appendChild(row);
     }
 
+    const blueprintSelect = this.shadowRoot.querySelector('[data-role="blueprint-source-select"]');
+    this._bindSelectInteractionGuard(blueprintSelect, () => this._syncAdminEditorExtras());
+    blueprintSelect?.addEventListener("change", () => {
+      this._haptic("selection");
+    });
+
     this.shadowRoot
       .querySelector('[data-role="launch-build-mode"]')
       ?.addEventListener("click", () => {
+        if (!this._isCurrentUserAdmin()) return;
         this.dispatchEvent(
           new CustomEvent("room-snap-request-build", {
             bubbles: true,
@@ -7208,6 +7714,39 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     });
 
     this._rendered = true;
+    this._syncAdminLockVisibility();
+  }
+
+  _syncAdminLockVisibility() {
+    if (!this._rendered || !this.shadowRoot) return;
+    const adminLockRow = this.shadowRoot.querySelector('[data-role="admin-lock-row"]');
+    if (adminLockRow) {
+      adminLockRow.hidden = !this._isVisibleAdminUser();
+    }
+    const restrictToUserOnly = this._isRestrictedNonAdmin();
+    for (const row of this.shadowRoot.querySelectorAll(".control-row")) {
+      row.hidden = restrictToUserOnly && row.dataset.scope !== "user";
+    }
+    const exportPanel = this.shadowRoot.querySelector('[data-role="export-config-panel"]');
+    if (exportPanel) {
+      exportPanel.hidden = restrictToUserOnly;
+    }
+    const hintEl = this.shadowRoot.querySelector('[data-role="editor-hint"]');
+    if (hintEl) {
+      hintEl.hidden = restrictToUserOnly;
+    }
+    const footer = this.shadowRoot.querySelector('[data-role="editor-footer"]');
+    if (footer) {
+      footer.hidden = restrictToUserOnly;
+    }
+    if (restrictToUserOnly) {
+      const launchBar = this.shadowRoot.querySelector('[data-role="live-build-launcher"]');
+      if (launchBar) launchBar.hidden = true;
+      const gearNotice = this.shadowRoot.querySelector('[data-role="hidden-gear-notice"]');
+      if (gearNotice) gearNotice.hidden = true;
+      const syncPanel = this.shadowRoot.querySelector('[data-role="blueprint-sync-panel"]');
+      if (syncPanel) syncPanel.hidden = true;
+    }
   }
 
   _showExportStatus(message) {
@@ -7219,6 +7758,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   }
 
   _downloadCurrentConfig() {
+    if (this._isRestrictedNonAdmin()) return;
     const fmt = this._exportFormat === "json" ? "json" : "yaml";
     const serialized = serializeConfigForExport(this._config, fmt);
     const mimeType =
@@ -7230,6 +7770,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     const filename = `room-snap-${rawSlug || "card-config"}.${fmt}`;
 
     if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+      this._haptic("failure");
       this._showExportStatus("Blob download unavailable in this WebView — use Copy to Clipboard.");
       return;
     }
@@ -7244,17 +7785,20 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this.shadowRoot?.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    setTimeout(() => {
+    const tid = setTimeout(() => {
+      this._revokeBlobTimers.delete(tid);
       try {
         URL.revokeObjectURL(blobUrl);
       } catch (_) {
         // Ignore revoke errors
       }
     }, 1000);
-    this._showExportStatus(`✓ Downloaded ${filename}`);
+    this._revokeBlobTimers.add(tid);
+    this._showExportStatus(`Downloaded ${filename}`);
   }
 
   async _copyCurrentConfigToClipboard() {
+    if (this._isRestrictedNonAdmin()) return false;
     const fmt = this._exportFormat === "json" ? "json" : "yaml";
     const serialized = serializeConfigForExport(this._config, fmt);
     const label = fmt.toUpperCase();
@@ -7289,18 +7833,25 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       }
     }
 
+    if (!copied) {
+      this._haptic("failure");
+    }
     this._showExportStatus(
       copied
-        ? `✓ Copied ${label} config to clipboard!`
+        ? `Copied ${label} config to clipboard!`
         : "Clipboard access blocked by browser — try Download Config."
     );
     return copied;
   }
 
   _syncAdminEditorExtras() {
-    if (!this._rendered) return;
+    if (!this._rendered || !this.shadowRoot) return;
+    if (this._isRestrictedNonAdmin()) {
+      this._syncAdminLockVisibility();
+      return;
+    }
     const isAdmin = isHassAdminUser(this._hass);
-    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const inLiveDrawer = this.dataset?.liveDrawer === "true" || this.dataset?.role === "live-editor";
 
     const launchBar = this.shadowRoot.querySelector('[data-role="live-build-launcher"]');
     if (launchBar) {
@@ -7327,17 +7878,32 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     copyGroup.hidden = copySources.length === 0;
 
     if (copySources.length > 0) {
-      const prevVal = sourceSelect.value;
-      sourceSelect.innerHTML = "";
-      copySources.forEach((peer, idx) => {
-        const opt = document.createElement("option");
-        opt.value = String(idx);
-        opt.textContent = `${peer.dashboardTitle} · ${peer.viewLabel} — ${peer.cardTitle} (${peer.roomCount} room${peer.roomCount === 1 ? "" : "s"})`;
-        sourceSelect.appendChild(opt);
-      });
-      if (prevVal && Number(prevVal) < copySources.length) {
-        sourceSelect.value = prevVal;
+      const optionLabels = copySources.map(
+        (peer, idx) =>
+          `${idx}:${peer.dashboardTitle} · ${peer.viewLabel} — ${peer.cardTitle} (${peer.roomCount} room${peer.roomCount === 1 ? "" : "s"})`
+      );
+      const nextSig = optionLabels.join("\u0002");
+      if (nextSig !== this._blueprintOptionsSig) {
+        if (this._blueprintOptionsSig !== "" && this._isSelectBusy(sourceSelect)) {
+          sourceSelect.dataset.pendingHassSync = "true";
+        } else {
+          delete sourceSelect.dataset.pendingHassSync;
+          this._blueprintOptionsSig = nextSig;
+          const prevVal = sourceSelect.value;
+          const nodes = copySources.map((peer, idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            opt.textContent = `${peer.dashboardTitle} · ${peer.viewLabel} — ${peer.cardTitle} (${peer.roomCount} room${peer.roomCount === 1 ? "" : "s"})`;
+            return opt;
+          });
+          sourceSelect.replaceChildren(...nodes);
+          if (prevVal && Number(prevVal) < copySources.length) {
+            sourceSelect.value = prevVal;
+          }
+        }
       }
+    } else {
+      this._blueprintOptionsSig = "";
     }
 
     if (this._blueprintStatus) {
@@ -7423,6 +7989,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   }
 
   _copyBlueprintFromSelectedPeer() {
+    if (!this._isCurrentUserAdmin()) return;
     const copySources = this._peerCards.filter((p) => p.roomCount > 0);
     const sourceSelect = this.shadowRoot?.querySelector('[data-role="blueprint-source-select"]');
     const pickedIdx = Number(sourceSelect?.value || 0);
@@ -7430,7 +7997,7 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     if (!chosen) return;
 
     this._userEditedInSession = true;
-    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const inLiveDrawer = this.dataset?.liveDrawer === "true" || this.dataset?.role === "live-editor";
     const ensuredCardId =
       this._config?.card_id || (inLiveDrawer ? "default" : generateUniqueCardId());
     const merged = applyFloorplanBlueprint(
@@ -7491,16 +8058,23 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
 
     const sig = JSON.stringify(opts);
     if (sig !== this._roomOptionsSig) {
+      if (this._roomOptionsSig !== "" && this._isSelectBusy(select)) {
+        select.dataset.pendingHassSync = "true";
+        return;
+      }
+      delete select.dataset.pendingHassSync;
       this._roomOptionsSig = sig;
-      select.innerHTML = "";
-      for (const o of opts) {
+      const nodes = opts.map((o) => {
         const el = document.createElement("option");
         el.value = o.value;
         el.textContent = o.label;
-        select.appendChild(el);
-      }
+        return el;
+      });
+      select.replaceChildren(...nodes);
     }
-    select.value = currentVal;
+    if (!this._isSelectBusy(select)) {
+      select.value = currentVal;
+    }
   }
 
   _refreshDynamicFloorOptions() {
@@ -7544,21 +8118,34 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     }
 
     const sig = JSON.stringify(opts);
-    if (sig === this._floorOptionsSig) return;
-    this._floorOptionsSig = sig;
-
-    select.innerHTML = "";
-    for (const o of opts) {
-      const el = document.createElement("option");
-      el.value = o.value;
-      el.textContent = o.label;
-      select.appendChild(el);
+    if (sig !== this._floorOptionsSig) {
+      if (this._floorOptionsSig !== "" && this._isSelectBusy(select)) {
+        select.dataset.pendingHassSync = "true";
+        return;
+      }
+      delete select.dataset.pendingHassSync;
+      this._floorOptionsSig = sig;
+      const nodes = opts.map((o) => {
+        const el = document.createElement("option");
+        el.value = o.value;
+        el.textContent = o.label;
+        return el;
+      });
+      select.replaceChildren(...nodes);
     }
-    select.value = currentVal;
+    if (!this._isSelectBusy(select)) {
+      select.value = currentVal;
+    }
   }
 
   _syncControlsFromConfig() {
     if (!this._rendered) return;
+
+    const adminLockInput = this.shadowRoot.querySelector('[data-role="admin-lock"]');
+    if (adminLockInput) {
+      adminLockInput.checked = Boolean(this._config.admin_lock ?? DEFAULT_CONFIG.admin_lock);
+    }
+    this._syncAdminLockVisibility();
 
     for (const field of EDITOR_SCHEMA) {
       const control = this.shadowRoot.querySelector(`[data-key="${field.key}"]`);
@@ -7574,6 +8161,9 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
         control.checked = Boolean(val);
       } else if (this.shadowRoot.activeElement !== control) {
         control.value = String(val ?? "");
+        if (field.type === "range") {
+          control.dataset.lastStepVal = String(val ?? "");
+        }
       }
 
       const badge = this.shadowRoot.querySelector(`[data-badge-for="${field.key}"]`);
@@ -7585,8 +8175,14 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
   }
 
   _updateField(key, value) {
+    if (key === "admin_lock" && !this._isCurrentUserAdmin()) {
+      return;
+    }
+    if (this._isRestrictedNonAdmin() && !USER_SPECIFIC_KEYS.has(key)) {
+      return;
+    }
     this._userEditedInSession = true;
-    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const inLiveDrawer = this.dataset?.liveDrawer === "true" || this.dataset?.role === "live-editor";
     const ensuredCardId =
       this._config?.card_id || (inLiveDrawer ? "default" : generateUniqueCardId());
     const nextConfig = sanitizeConfigForSave({
@@ -7596,14 +8192,20 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
       card_id: ensuredCardId,
     });
     this._config = nextConfig;
+    if (key === "admin_lock") {
+      this._syncAdminLockVisibility();
+    }
     this._refreshDynamicFloorOptions();
     this._syncAdminEditorExtras();
     this._emitConfigChanged(nextConfig);
   }
 
   _resetToDefaults() {
+    if (this._isRestrictedNonAdmin()) {
+      return;
+    }
     this._userEditedInSession = true;
-    const inLiveDrawer = this.dataset?.liveDrawer === "true";
+    const inLiveDrawer = this.dataset?.liveDrawer === "true" || this.dataset?.role === "live-editor";
     const preservedCardId =
       this._config?.card_id || (inLiveDrawer ? "default" : generateUniqueCardId());
     const resetConfig = sanitizeConfigForSave({
@@ -7615,17 +8217,18 @@ export class RoomSnapCardEditor extends BaseHTMLElement {
     this._refreshDynamicRoomOptions();
     this._refreshDynamicFloorOptions();
     this._syncControlsFromConfig();
+    this._syncAdminLockVisibility();
     this._syncAdminEditorExtras();
     this._emitConfigChanged(resetConfig);
   }
 
   _emitConfigChanged(updatedConfig) {
     const sanitized = sanitizeConfigForSave(updatedConfig);
-    if (sanitized.card_id) {
+    const inLiveDrawer = this.dataset?.liveDrawer === "true" || this.dataset?.role === "live-editor";
+    if (sanitized.card_id && !inLiveDrawer) {
       clearLocalConfigOverride(sanitized.card_id);
-      if (this.dataset?.liveDrawer !== "true") {
-        recordPendingEditDialogConfig(sanitized.card_id, sanitized);
-      }
+      clearLocalAdminLockOverride(sanitized.card_id);
+      recordPendingEditDialogConfig(sanitized.card_id, sanitized);
     }
     this.dispatchEvent(
       new CustomEvent("config-changed", {
@@ -7731,14 +8334,20 @@ export class RoomSnapCard extends BaseHTMLElement {
     this._registryFetched = false;
     this._lastHassSignature = "";
     this._lastInspectorStructureSignature = "";
+    this._watchedHassCache = null;
     this._pendingStateRender = false;
     this._lastMotionStates = new Map();
     this._recentMotionRipples = new Map(); // entity_id -> expiry timestamp
 
     this._isPanel = false;
+    this._editPreview = false;
     this._pickerPreviewMode = false;
     this._drawerOpen = false;
     this._domBuilt = false;
+    this._hapticsBound = false;
+    this._lastSelectionHaptic = 0;
+    this._pendingHaptics = new Map();
+    this._lastSnappedPlacementKey = "";
 
     // Ephemeral View & Build UI state (NEVER persisted into card config)
     this._buildMode = false;
@@ -7792,16 +8401,22 @@ export class RoomSnapCard extends BaseHTMLElement {
     this._iconRefreshTimer = null;
     this._inspectorFocusFlushTimer = null;
     this._boundWindowResize = () => this._handleViewportEnvironmentChange();
+    this._boundVisibilityChange = () => this._handleVisibilityChange();
     this._boundWindowKeydown = (ev) => {
-      if (ev.key === "Escape") {
-        if (this._confirmActionPopover) {
-          ev.preventDefault();
-          this._confirmActionPopover = null;
-          this._renderConfirmPopover();
-        } else if (this._buildMode && this._activePlacement) {
-          ev.preventDefault();
-          this.cancelActivePlacement();
+      if (ev.key !== "Escape" || ev.defaultPrevented) return;
+      if (this.shadowRoot?.querySelector("dialog.ha-modal[open]")) return;
+      if (this._drawerOpen) {
+        ev.preventDefault();
+        this._toggleDrawer(false);
+        const gearBtn = this.shadowRoot?.querySelector('[data-role="settings-gear"]');
+        if (gearBtn && !gearBtn.hidden) {
+          gearBtn.focus({ preventScroll: true });
         }
+        return;
+      }
+      if (this._buildMode && this._activePlacement) {
+        ev.preventDefault();
+        this.cancelActivePlacement();
       }
     };
 
@@ -7809,6 +8424,74 @@ export class RoomSnapCard extends BaseHTMLElement {
     this._latestModel = null;
     this._latestFloorDoorways = new Map();
     this._latestWallHitboxes = [];
+  }
+
+  _initHaptics() {
+    if (this._hapticsBound || !this.shadowRoot) return;
+    this._hapticsBound = true;
+    this.shadowRoot.addEventListener(
+      "click",
+      (e) => {
+        if (e.__forgeHapticHandled) return;
+        const el = e.composedPath().find((n) => n?.dataset?.haptic);
+        if (!el || isHapticTargetDisabled(el)) return;
+        e.__forgeHapticHandled = true;
+        this._haptic(el.dataset.haptic);
+      },
+      { capture: true }
+    );
+  }
+
+  _haptic(type = "light") {
+    if (this._config?.haptics === false) return;
+    if (this._pickerPreviewMode) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (!VALID_HAPTIC_TYPES.has(type)) return;
+    if (type === "selection") {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - (this._lastSelectionHaptic || 0) < HAPTIC_SELECTION_THROTTLE_MS) return;
+      this._lastSelectionHaptic = now;
+    }
+    dispatchCompanionHaptic(type);
+  }
+
+  _expectHapticConfirmation(
+    actionKey = "default",
+    matcherFn = null,
+    ttlMs = HAPTIC_PENDING_DEFAULT_TTL_MS
+  ) {
+    if (!actionKey || this._config?.haptics === false) return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    this._pendingHaptics.set(actionKey, {
+      expiresAt: now + Math.max(250, Number(ttlMs) || HAPTIC_PENDING_DEFAULT_TTL_MS),
+      matcherFn: typeof matcherFn === "function" ? matcherFn : null,
+    });
+  }
+
+  _confirmPendingHaptic(actionKey = "default", type = "success") {
+    const entry = this._pendingHaptics.get(actionKey);
+    if (!entry) return false;
+    this._pendingHaptics.delete(actionKey);
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now <= entry.expiresAt) {
+      this._haptic(type);
+      return true;
+    }
+    return false;
+  }
+
+  _checkPendingHapticConfirmations(hass) {
+    if (!this._pendingHaptics || this._pendingHaptics.size === 0 || !hass?.states) return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    for (const [key, entry] of Array.from(this._pendingHaptics.entries())) {
+      if (!entry || now > entry.expiresAt) {
+        this._pendingHaptics.delete(key);
+        continue;
+      }
+      if (entry.matcherFn && entry.matcherFn(hass)) {
+        this._confirmPendingHaptic(key, "success");
+      }
+    }
   }
 
   _syncSurfaceTheme() {
@@ -7843,6 +8526,20 @@ export class RoomSnapCard extends BaseHTMLElement {
     return this._isPanel;
   }
 
+  set preview(value) {
+    const next = Boolean(value);
+    if (this._editPreview !== next) {
+      this._editPreview = next;
+      if (this.isConnected && !this._pickerPreviewMode) {
+        this._handleViewportEnvironmentChange();
+      }
+    }
+  }
+
+  get preview() {
+    return this._editPreview;
+  }
+
   setConfig(config) {
     if (!config || typeof config !== "object") {
       throw new Error(`${CARD_TITLE}: Invalid configuration provided.`);
@@ -7865,9 +8562,13 @@ export class RoomSnapCard extends BaseHTMLElement {
     });
     this._lastIncomingServerConfig = deepClone(cleanServerIncoming);
 
-    const incomingGearVis = cleanServerIncoming.gear_visibility || DEFAULT_CONFIG.gear_visibility;
+    const cachedOwned = CARD_OWNED_STATE_CACHE.get(normId) || null;
+    const localLockEnv = readLocalAdminLockOverride(resolvedCardId);
+    const policy = resolveSharedAccessPolicy(clonedIncoming, cachedOwned, resolvedCardId);
     const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
-    const insideEditDialog = this.isConnected && this._isInsideEditDialog();
+    const systemAlreadyChecked =
+      CARD_OWNED_FETCHED_SET.has(normId) || typeof this._hass?.callWS !== "function";
+    const insideEditDialog = this._editPreview || (this.isConnected && this._isInsideEditDialog());
     const pendingDialogEntry = PENDING_EDIT_DIALOG_CONFIGS.get(normId);
     const matchesPendingDialog = Boolean(
       pendingDialogEntry?.config &&
@@ -7875,15 +8576,17 @@ export class RoomSnapCard extends BaseHTMLElement {
     );
 
     if (
-      (isKnownNonAdmin && incomingGearVis !== "everyone") ||
-      incomingGearVis === "hidden"
+      (isKnownNonAdmin && (policy.adminLock || policy.gearVisibility !== "everyone")) ||
+      policy.gearVisibility === "hidden"
     ) {
-      if (incomingGearVis === "hidden" && this._saveDebounceTimer) {
+      if (policy.gearVisibility === "hidden" && this._saveDebounceTimer) {
         clearTimeout(this._saveDebounceTimer);
         this._saveDebounceTimer = null;
         this._pendingOwnedPayload = null;
       }
-      clearLocalConfigOverride(resolvedCardId);
+      if (policy.gearVisibility === "hidden" || systemAlreadyChecked) {
+        clearLocalConfigOverride(resolvedCardId);
+      }
       this._appliedLocalOverrideOnSetConfig = false;
     }
 
@@ -7895,17 +8598,35 @@ export class RoomSnapCard extends BaseHTMLElement {
       this._matchedPendingEditDialog = true;
       this._appliedLocalOverrideOnSetConfig = false;
       clearLocalConfigOverride(resolvedCardId);
+      clearLocalAdminLockOverride(resolvedCardId);
       this._config = deepClone(cleanServerIncoming);
     } else {
       this._matchedPendingEditDialog = false;
       const allowLocal =
-        !(isKnownNonAdmin && incomingGearVis !== "everyone") && incomingGearVis !== "hidden";
+        !(isKnownNonAdmin && (policy.adminLock || policy.gearVisibility !== "everyone")) &&
+        policy.gearVisibility !== "hidden";
+      const userCached =
+        isKnownNonAdmin && allowLocal
+          ? USER_OWNED_STATE_CACHE.get(getUserOwnedCacheKey(normId, this._hass)) || null
+          : null;
       const localOwned = allowLocal ? readLocalConfigOverride(resolvedCardId) : null;
       this._appliedLocalOverrideOnSetConfig = Boolean(localOwned && !localOwned.cleared);
-      const cachedOwned = CARD_OWNED_STATE_CACHE.get(normId) || null;
-      const bestOwned = pickFresherOwnedPayload(cachedOwned, localOwned);
-      this._config = mergeCardConfigWithOwnedState(clonedIncoming, bestOwned, resolvedCardId);
+      const bestOwned = pickFresherOwnedPayload(
+        cachedOwned,
+        pickFresherOwnedPayload(userCached, localOwned)
+      );
+      const merged = mergeCardConfigWithOwnedState(clonedIncoming, bestOwned, resolvedCardId);
+      if (
+        !isKnownNonAdmin &&
+        localLockEnv !== null &&
+        (!bestOwned || localLockEnv.updated_at >= (bestOwned.updated_at || 0))
+      ) {
+        merged.admin_lock = Boolean(localLockEnv.admin_lock);
+      }
+      this._config = merged;
     }
+
+    this._watchedHassCache = null;
 
     const nextStartMin = this._config.control_panel
       ? Boolean(this._config.control_panel.start_minimized)
@@ -7959,36 +8680,216 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
   }
 
+  _computeConfigWatchKey(activeCfg) {
+    if (!activeCfg || typeof activeCfg !== "object") return "";
+    const parts = [];
+    for (const k of Object.keys(activeCfg.entity_overrides || {})) parts.push(`O:${k}`);
+    for (const k of Object.keys(activeCfg.control_panel?.entity_overrides || {})) parts.push(`CP:${k}`);
+    for (const sd of Object.values(activeCfg.shared_doorways || {})) {
+      const doorList = Array.isArray(sd?.doors) ? sd.doors : [sd];
+      for (const d of doorList) {
+        if (d?.door_entity) parts.push(`SD:${d.door_entity}`);
+        if (d?.lock_entity) parts.push(`SL:${d.lock_entity}`);
+      }
+    }
+    for (const rm of Object.values(activeCfg.rooms || {})) {
+      for (const d of rm?.doorways || []) {
+        if (d?.door_entity) parts.push(`D:${d.door_entity}`);
+        if (d?.lock_entity) parts.push(`L:${d.lock_entity}`);
+      }
+      for (const w of [...(rm?.windows || []), ...(rm?.upper_windows || [])]) {
+        if (w?.window_entity) parts.push(`W:${w.window_entity}`);
+        if (w?.shade_entity) parts.push(`SH:${w.shade_entity}`);
+      }
+    }
+    return parts.join("|");
+  }
+
+  _getOrBuildWatchedHassCache(hass) {
+    if (!hass) {
+      return { watchedIds: [], motionIds: [] };
+    }
+    const states = hass.states || {};
+    const activeCfg = this._getActiveConfig();
+    const cfgKey = this._computeConfigWatchKey(activeCfg);
+    const cur = this._watchedHassCache;
+    const now = Date.now();
+    let stateKeys = null;
+
+    if (
+      cur &&
+      cur.floorsRef === hass.floors &&
+      cur.areasRef === hass.areas &&
+      cur.devicesRef === hass.devices &&
+      cur.entitiesRef === hass.entities &&
+      cur.fallbackRef === this._registryFallback &&
+      cur.cfgKey === cfgKey
+    ) {
+      if (cur.statesRef === states || now - (cur.verifiedStatesAt || 0) < 2500) {
+        return cur;
+      }
+      stateKeys = Object.keys(states);
+      if (cur.stateKeyCount === stateKeys.length) {
+        cur.statesRef = states;
+        cur.verifiedStatesAt = now;
+        return cur;
+      }
+    }
+
+    if (!stateKeys) {
+      stateKeys = Object.keys(states);
+    }
+
+    const areas = { ...(this._registryFallback?.areas || {}), ...(hass.areas || {}) };
+    const entities = { ...(this._registryFallback?.entities || {}), ...(hass.entities || {}) };
+    const devices = { ...(this._registryFallback?.devices || {}), ...(hass.devices || {}) };
+
+    const isRelevantAreaEntityForSig = (eId, st, reg) => {
+      if (isSimpleRoomEntity(eId, st, reg)) return true;
+      const domain = String(eId || "").split(".")[0];
+      if (domain === "climate" || domain === "humidifier") return true;
+      if (domain === "sensor") {
+        const dc = String(
+          st?.attributes?.device_class || reg?.original_device_class || reg?.device_class || ""
+        ).toLowerCase();
+        return dc === "temperature" || dc === "humidity";
+      }
+      return false;
+    };
+
+    const relevantSet = new Set();
+    const motionIds = [];
+
+    for (const a of Object.values(areas)) {
+      if (a?.temperature_entity_id) relevantSet.add(a.temperature_entity_id);
+      if (a?.humidity_entity_id) relevantSet.add(a.humidity_entity_id);
+    }
+
+    for (const [eId, reg] of Object.entries(entities)) {
+      if (!reg || reg.disabled_by) continue;
+      const areaId = reg.area_id || (reg.device_id && devices[reg.device_id]?.area_id) || "";
+      if (areaId && isRelevantAreaEntityForSig(eId, states[eId] || null, reg)) {
+        relevantSet.add(eId);
+      }
+    }
+
+    for (const eId of stateKeys) {
+      const st = states[eId];
+      if (eId.startsWith("binary_sensor.")) {
+        const dc = String(st?.attributes?.device_class || "").toLowerCase();
+        if (dc === "motion" || dc === "occupancy" || dc === "presence") {
+          motionIds.push(eId);
+        }
+      }
+      if (st?.attributes?.area_id && isRelevantAreaEntityForSig(eId, st, entities[eId] || null)) {
+        relevantSet.add(eId);
+      }
+    }
+
+    for (const eId of Object.keys(activeCfg.entity_overrides || {})) {
+      relevantSet.add(eId);
+    }
+    for (const eId of Object.keys(activeCfg.control_panel?.entity_overrides || {})) {
+      relevantSet.add(eId);
+    }
+    for (const sd of Object.values(activeCfg.shared_doorways || {})) {
+      const doorList = Array.isArray(sd?.doors) ? sd.doors : [sd];
+      for (const d of doorList) {
+        if (d?.door_entity) relevantSet.add(d.door_entity);
+        if (d?.lock_entity) relevantSet.add(d.lock_entity);
+      }
+    }
+    for (const rm of Object.values(activeCfg.rooms || {})) {
+      for (const d of rm?.doorways || []) {
+        if (d?.door_entity) relevantSet.add(d.door_entity);
+        if (d?.lock_entity) relevantSet.add(d.lock_entity);
+      }
+      for (const w of [...(rm?.windows || []), ...(rm?.upper_windows || [])]) {
+        if (w?.window_entity) relevantSet.add(w.window_entity);
+        if (w?.shade_entity) relevantSet.add(w.shade_entity);
+      }
+    }
+
+    const built = {
+      floorsRef: hass.floors,
+      areasRef: hass.areas,
+      devicesRef: hass.devices,
+      entitiesRef: hass.entities,
+      fallbackRef: this._registryFallback,
+      statesRef: states,
+      verifiedStatesAt: now,
+      stateKeyCount: stateKeys.length,
+      cfgKey,
+      watchedIds: Array.from(relevantSet).sort(),
+      motionIds,
+    };
+    this._watchedHassCache = built;
+    return built;
+  }
+
   set hass(hass) {
+    if (
+      this._hass === hass &&
+      this._watchedHassCache !== null &&
+      this._lastHassSignature !== "" &&
+      !this._matchedPendingEditDialog
+    ) {
+      return;
+    }
+    const prevHass = this._hass;
     this._hass = hass;
     let purgedStaleOverride = false;
 
-    // Purge any stale/poisoned localStorage override for non-admin sessions
-    if (
-      hass?.user &&
-      !isHassAdminUser(hass) &&
-      (this._lastIncomingServerConfig?.gear_visibility ||
-        this._config?.gear_visibility ||
-        DEFAULT_CONFIG.gear_visibility) !== "everyone"
-    ) {
+    const userChanged =
+      !prevHass ||
+      prevHass.user?.id !== hass?.user?.id ||
+      prevHass.user?.is_admin !== hass?.user?.is_admin ||
+      prevHass.connection !== hass?.connection;
+    const themeChanged =
+      !prevHass ||
+      prevHass.selectedTheme !== hass?.selectedTheme ||
+      prevHass.themes?.darkMode !== hass?.themes?.darkMode;
+    const localeChanged = prevHass?.locale?.language !== hass?.locale?.language;
+    const registryChanged =
+      !prevHass ||
+      prevHass.floors !== hass?.floors ||
+      prevHass.areas !== hass?.areas ||
+      prevHass.devices !== hass?.devices ||
+      prevHass.entities !== hass?.entities;
+
+    // Purge any stale/poisoned localStorage override for non-admin sessions when locked or admin-only
+    if (hass?.user && !isHassAdminUser(hass)) {
       const cid = this._config?.card_id || "default";
-      if (this._appliedLocalOverrideOnSetConfig || readLocalConfigOverride(cid)) {
-        clearLocalConfigOverride(cid);
-        this._appliedLocalOverrideOnSetConfig = false;
-        const cachedOwned = CARD_OWNED_STATE_CACHE.get(normalizeOwnedStorageId(cid)) || null;
-        this._config = mergeCardConfigWithOwnedState(
-          this._rawIncomingConfig || this._lastIncomingServerConfig || {},
-          cachedOwned,
-          cid
-        );
-        this._lastHassSignature = "";
-        purgedStaleOverride = true;
-      }
-      if (this._buildMode) {
-        this.cancelBuildMode();
-      }
-      if (this._drawerOpen) {
-        this._toggleDrawer(false);
+      const normCid = normalizeOwnedStorageId(cid);
+      const cachedOwned = CARD_OWNED_STATE_CACHE.get(normCid) || null;
+      const policy = resolveSharedAccessPolicy(
+        this._rawIncomingConfig || this._lastIncomingServerConfig || {},
+        cachedOwned,
+        cid
+      );
+      if (policy.adminLock || policy.gearVisibility !== "everyone") {
+        const systemChecked =
+          CARD_OWNED_FETCHED_SET.has(normCid) || typeof hass.callWS !== "function";
+        USER_OWNED_STATE_CACHE.delete(getUserOwnedCacheKey(normCid, hass));
+        if (systemChecked && readLocalConfigOverride(cid)) {
+          clearLocalConfigOverride(cid);
+        }
+        if (this._appliedLocalOverrideOnSetConfig) {
+          if (systemChecked) {
+            clearLocalConfigOverride(cid);
+          }
+          this._appliedLocalOverrideOnSetConfig = false;
+          this._config = deepClone(policy.baseMerged);
+          this._watchedHassCache = null;
+          this._lastHassSignature = "";
+          purgedStaleOverride = true;
+        }
+        if (this._buildMode) {
+          this.cancelBuildMode();
+        }
+        if (this._drawerOpen) {
+          this._toggleDrawer(false);
+        }
       }
     }
 
@@ -8001,23 +8902,55 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
-    this._flushPendingEditDialogSyncIfNeeded();
-    this._syncOwnedStateSubscription();
-    this._syncSurfaceTheme();
-    this._syncAccessControls();
+    this._checkPendingHapticConfirmations(hass);
+
+    if (userChanged || this._matchedPendingEditDialog) {
+      this._flushPendingEditDialogSyncIfNeeded();
+      this._syncOwnedStateSubscription();
+      this._syncAccessControls();
+    }
+    if (themeChanged) {
+      this._syncSurfaceTheme();
+    }
     if (purgedStaleOverride) {
       this._applyConfigToView();
       this._applyInitialCamera();
     }
-    this._ensureRegistryFallback();
+    if (!this._registryFetched) {
+      this._ensureRegistryFallback();
+    }
 
     if (this._domBuilt && String(this._isFullHeightActive()) !== this.dataset.fullscreen) {
       this._handleViewportEnvironmentChange();
     }
 
-    this._detectMotionRippleTransitions(hass);
+    const watchCache = this._getOrBuildWatchedHassCache(hass);
+    this._detectMotionRippleTransitions(hass, watchCache.motionIds, prevHass);
 
-    const nextSig = this._computeHassRelevantSignature(hass);
+    if (
+      !purgedStaleOverride &&
+      !userChanged &&
+      !themeChanged &&
+      !localeChanged &&
+      !registryChanged &&
+      this._lastHassSignature !== ""
+    ) {
+      const prevStates = prevHass?.states;
+      const nextStates = hass?.states;
+      let anyWatchedChanged = false;
+      for (let i = 0; i < watchCache.watchedIds.length; i += 1) {
+        const eId = watchCache.watchedIds[i];
+        if (prevStates?.[eId] !== nextStates?.[eId]) {
+          anyWatchedChanged = true;
+          break;
+        }
+      }
+      if (!anyWatchedChanged && !this._buildMode) {
+        return;
+      }
+    }
+
+    const nextSig = this._computeHassRelevantSignature(hass, watchCache.watchedIds);
     if (nextSig === this._lastHassSignature) {
       return;
     }
@@ -8029,12 +8962,14 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
-    const nextInspSig = this._computeInspectorStructureSignature(hass);
-    const inspStructChanged = nextInspSig !== this._lastInspectorStructureSignature;
-    this._lastInspectorStructureSignature = nextInspSig;
-
     this._renderScene();
+    if (this._roomSummaryPopover) {
+      this._renderRoomPopover();
+    }
     if (this._buildMode) {
+      const nextInspSig = this._computeInspectorStructureSignature(hass);
+      const inspStructChanged = nextInspSig !== this._lastInspectorStructureSignature;
+      this._lastInspectorStructureSignature = nextInspSig;
       if (inspStructChanged) {
         if (this._isInspectorControlFocused() || this._inspectorPointerDown) {
           this._pendingInspectorHassSync = true;
@@ -8129,7 +9064,7 @@ export class RoomSnapCard extends BaseHTMLElement {
   }
 
   getCardSize() {
-    return Math.max(4, Math.round(this._getCardHeight() / 75));
+    return Math.max(1, Math.round(this._getCardHeight() / 50));
   }
 
   getGridOptions() {
@@ -8161,10 +9096,15 @@ export class RoomSnapCard extends BaseHTMLElement {
     this._setupResizeObserver();
     this._applyConfigToView();
 
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this._boundVisibilityChange);
+    }
+
     if (typeof window !== "undefined") {
       window.addEventListener("resize", this._boundWindowResize, { passive: true });
       window.addEventListener("keydown", this._boundWindowKeydown);
       window.requestAnimationFrame(() => {
+        if (!this.isConnected || this._pickerPreviewMode) return;
         this._syncSurfaceTheme();
         this._handleViewportEnvironmentChange();
         if (!this._initialFitDone) {
@@ -8178,6 +9118,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       });
       this._postLayoutTimer = setTimeout(() => {
         this._postLayoutTimer = null;
+        if (!this.isConnected || this._pickerPreviewMode) return;
         this._syncSurfaceTheme();
         this._handleViewportEnvironmentChange();
       }, 160);
@@ -8185,6 +9126,15 @@ export class RoomSnapCard extends BaseHTMLElement {
   }
 
   disconnectedCallback() {
+    this._pendingHaptics.clear();
+    for (const dlg of this.shadowRoot?.querySelectorAll("dialog[open]") || []) {
+      try {
+        dlg.close();
+      } catch (_) {}
+    }
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this._boundVisibilityChange);
+    }
     if (typeof window !== "undefined") {
       window.removeEventListener("resize", this._boundWindowResize);
       window.removeEventListener("keydown", this._boundWindowKeydown);
@@ -8231,6 +9181,26 @@ export class RoomSnapCard extends BaseHTMLElement {
     // Reset camera-init flag so reopening/re-attaching the card returns to locked zoom (or Fit)
     this._initialFitDone = false;
     this._reopenNeedsCameraReset = false;
+  }
+
+  _handleVisibilityChange() {
+    if (!this.isConnected || this._pickerPreviewMode) return;
+    if (typeof document !== "undefined" && document.hidden) {
+      if (this._rippleCleanupTimer) {
+        clearTimeout(this._rippleCleanupTimer);
+        this._rippleCleanupTimer = null;
+      }
+      if (this._kioskIdleTimer) {
+        clearTimeout(this._kioskIdleTimer);
+        this._kioskIdleTimer = null;
+      }
+      this._clearPendingIconProbes();
+    } else {
+      this._scheduleKioskIdleReset();
+      if (!this._gesture) {
+        this._renderScene();
+      }
+    }
   }
 
   _teardownOwnedStateSubscription() {
@@ -8291,16 +9261,12 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
-    const allowUserFallback = Boolean(
-      this._hass.user &&
-        !isHassAdminUser(this._hass) &&
-        (this._config?.gear_visibility || DEFAULT_CONFIG.gear_visibility) === "everyone"
-    );
-
-    const hydrateToken = `${key}:${allowUserFallback ? "user" : "sys"}`;
+    const userId = String(this._hass?.user?.id || "anon");
+    const roleTag = isHassAdminUser(this._hass) ? "admin" : "user";
+    const hydrateToken = `${key}:${userId}:${roleTag}`;
     if (this._hydratedOwnedKey !== hydrateToken) {
       this._hydratedOwnedKey = hydrateToken;
-      this._hydrateOwnedStateOnce(cardId, allowUserFallback);
+      this._hydrateOwnedStateOnce(cardId, false);
     }
 
     const conn = this._hass.connection;
@@ -8349,18 +9315,28 @@ export class RoomSnapCard extends BaseHTMLElement {
 
   async _hydrateOwnedStateOnce(cardId, allowUserFallback = false) {
     const normId = normalizeOwnedStorageId(cardId);
-    const fetched = await fetchOwnedCardStateFromHass(this._hass, cardId, allowUserFallback);
-    if (!this.isConnected || this._pickerPreviewMode || !fetched) return;
+    const fetched = await fetchOwnedCardStateFromHass(
+      this._hass,
+      cardId,
+      allowUserFallback,
+      this._rawIncomingConfig || this._lastIncomingServerConfig
+    );
+    if (!this.isConnected || this._pickerPreviewMode) return;
     if (this._isInsideEditDialog() && this._editDialogReceivedUpdate) return;
-    this._applyIncomingOwnedStatePayload(normId, fetched);
+    const userCacheKey = getUserOwnedCacheKey(normId, this._hass);
+    if (USER_OWNED_STATE_CACHE.has(userCacheKey)) {
+      this._hydratedUserOwnedKey = userCacheKey;
+    }
+    this._applyIncomingOwnedStatePayload(normId, fetched, { skipUserFetch: true });
   }
 
-  _applyIncomingOwnedStatePayload(normId, rawValue) {
+  _applyIncomingOwnedStatePayload(normId, rawValue, options = {}) {
     const currentCardId = this._config?.card_id || "default";
     if (normalizeOwnedStorageId(currentCardId) !== normId) return;
     if (this._saveDebounceTimer || this._buildMode) return;
     if (this._isInsideEditDialog() && this._editDialogReceivedUpdate) return;
 
+    CARD_OWNED_FETCHED_SET.add(normId);
     const parsed = normalizeOwnedPayload(rawValue);
     if (parsed) {
       CARD_OWNED_STATE_CACHE.set(normId, parsed);
@@ -8368,17 +9344,30 @@ export class RoomSnapCard extends BaseHTMLElement {
       CARD_OWNED_STATE_CACHE.delete(normId);
     }
 
-    const incomingGearVis =
-      this._lastIncomingServerConfig?.gear_visibility ||
-      this._config?.gear_visibility ||
-      DEFAULT_CONFIG.gear_visibility;
+    const policy = resolveSharedAccessPolicy(
+      this._rawIncomingConfig || this._lastIncomingServerConfig || {},
+      parsed,
+      currentCardId
+    );
     const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
     const allowLocal =
-      !(isKnownNonAdmin && incomingGearVis !== "everyone") && incomingGearVis !== "hidden";
+      !(isKnownNonAdmin && (policy.adminLock || policy.gearVisibility !== "everyone")) &&
+      policy.gearVisibility !== "hidden";
+    const userCacheKey = getUserOwnedCacheKey(normId, this._hass);
 
     if (parsed?.cleared) {
       clearLocalConfigOverride(currentCardId);
-    } else if (parsed && allowLocal) {
+      clearLocalAdminLockOverride(currentCardId);
+      USER_OWNED_STATE_CACHE.delete(userCacheKey);
+    } else if (!allowLocal) {
+      clearLocalConfigOverride(currentCardId);
+      if (isKnownNonAdmin) {
+        USER_OWNED_STATE_CACHE.delete(userCacheKey);
+        if (this._drawerOpen) {
+          this._toggleDrawer(false);
+        }
+      }
+    } else if (parsed && !isKnownNonAdmin) {
       const localExisting = readLocalConfigOverride(currentCardId);
       if (
         !localExisting ||
@@ -8388,8 +9377,28 @@ export class RoomSnapCard extends BaseHTMLElement {
       }
     }
 
+    if (
+      isKnownNonAdmin &&
+      allowLocal &&
+      !options.skipUserFetch &&
+      this._hydratedUserOwnedKey !== userCacheKey &&
+      typeof this._hass?.callWS === "function"
+    ) {
+      this._hydratedUserOwnedKey = userCacheKey;
+      fetchUserOwnedCardStateFromHass(this._hass, currentCardId).then((userNorm) => {
+        if (userNorm && this.isConnected && !this._pickerPreviewMode) {
+          this._applyIncomingOwnedStatePayload(normId, parsed, { skipUserFetch: true });
+        }
+      });
+    }
+
+    const userCached =
+      isKnownNonAdmin && allowLocal ? USER_OWNED_STATE_CACHE.get(userCacheKey) || null : null;
     const bestOwned = allowLocal
-      ? pickFresherOwnedPayload(parsed, readLocalConfigOverride(currentCardId))
+      ? pickFresherOwnedPayload(
+          parsed,
+          pickFresherOwnedPayload(userCached, readLocalConfigOverride(currentCardId))
+        )
       : parsed;
 
     const prevTargetRoom = this._config?.target_room || "all";
@@ -8403,10 +9412,12 @@ export class RoomSnapCard extends BaseHTMLElement {
       currentCardId
     );
     if (JSON.stringify(nextConfig) === JSON.stringify(this._config)) {
+      this._syncAccessControls();
       return;
     }
 
     this._config = nextConfig;
+    this._watchedHassCache = null;
     const nextStartMin = this._config.control_panel
       ? Boolean(this._config.control_panel.start_minimized)
       : null;
@@ -8476,6 +9487,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         devices: toMap(devicesArr, "id"),
         entities: toMap(entitiesArr, "entity_id"),
       };
+      this._watchedHassCache = null;
       if (this.isConnected && !this._pickerPreviewMode && !this._gesture) {
         this._lastHassSignature = "";
         this._renderScene();
@@ -8499,23 +9511,37 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
   }
 
-  _detectMotionRippleTransitions(hass) {
+  _detectMotionRippleTransitions(hass, motionIds = null, prevHass = null) {
     if (!hass?.states) return;
+    const ids = Array.isArray(motionIds)
+      ? motionIds
+      : this._getOrBuildWatchedHassCache(hass).motionIds;
+    if (ids.length === 0) return;
+
     const now = Date.now();
     let triggered = false;
-    for (const [eId, st] of Object.entries(hass.states)) {
-      if (!eId.startsWith("binary_sensor.")) continue;
-      const dc = String(st?.attributes?.device_class || "").toLowerCase();
-      if (dc !== "motion" && dc !== "occupancy" && dc !== "presence") continue;
+    const prevStates = prevHass?.states;
+    const nextStates = hass.states;
+    for (let i = 0; i < ids.length; i += 1) {
+      const eId = ids[i];
+      const st = nextStates[eId];
+      if (!st) continue;
+      if (prevStates && prevStates[eId] === st && this._lastMotionStates.has(eId)) {
+        continue;
+      }
       const prev = this._lastMotionStates.get(eId);
-      const cur = String(st?.state || "off");
+      const cur = String(st.state || "off");
       this._lastMotionStates.set(eId, cur);
       if (prev === "off" && cur === "on") {
         this._recentMotionRipples.set(eId, now + 2200);
         triggered = true;
       }
     }
-    if (triggered && !this._rippleCleanupTimer) {
+    if (
+      triggered &&
+      !this._rippleCleanupTimer &&
+      (typeof document === "undefined" || !document.hidden)
+    ) {
       this._rippleCleanupTimer = setTimeout(() => {
         this._rippleCleanupTimer = null;
         const ts = Date.now();
@@ -8529,7 +9555,7 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
   }
 
-  _computeHassRelevantSignature(hass) {
+  _computeHassRelevantSignature(hass, precomputedWatchedIds = null) {
     if (!hass) return "no-hass";
     const floors = { ...(this._registryFallback?.floors || {}), ...(hass.floors || {}) };
     const areas = { ...(this._registryFallback?.areas || {}), ...(hass.areas || {}) };
@@ -8537,24 +9563,18 @@ export class RoomSnapCard extends BaseHTMLElement {
     const devices = { ...(this._registryFallback?.devices || {}), ...(hass.devices || {}) };
     const states = hass.states || {};
 
-    const isRelevantAreaEntityForSig = (eId, st, reg) => {
-      if (isSimpleRoomEntity(eId, st, reg)) return true;
-      const domain = String(eId || "").split(".")[0];
-      if (domain === "climate" || domain === "humidifier") return true;
-      if (domain === "sensor") {
-        const dc = String(
-          st?.attributes?.device_class || reg?.original_device_class || reg?.device_class || ""
-        ).toLowerCase();
-        return dc === "temperature" || dc === "humidity";
-      }
-      return false;
-    };
+    const sortedRel = Array.isArray(precomputedWatchedIds)
+      ? precomputedWatchedIds
+      : this._getOrBuildWatchedHassCache(hass).watchedIds;
 
-    const parts = [`U:${Boolean(hass.user)}:${isHassAdminUser(hass)}`];
+    const parts = [
+      `U:${Boolean(hass.user)}:${hass.user?.id || ""}:${isHassAdminUser(hass)}:${
+        hass.locale?.language || ""
+      }`,
+    ];
     for (const f of Object.values(floors)) {
       if (f?.floor_id) parts.push(`F:${f.floor_id}:${f.name}:${f.level}`);
     }
-    const relevantIds = new Set();
     for (const a of Object.values(areas)) {
       if (a?.area_id) {
         parts.push(
@@ -8562,56 +9582,19 @@ export class RoomSnapCard extends BaseHTMLElement {
             a.humidity_entity_id || ""
           }`
         );
-        if (a.temperature_entity_id) relevantIds.add(a.temperature_entity_id);
-        if (a.humidity_entity_id) relevantIds.add(a.humidity_entity_id);
       }
     }
 
-    for (const [eId, reg] of Object.entries(entities)) {
-      if (!reg || reg.disabled_by) continue;
-      const areaId = reg.area_id || (reg.device_id && devices[reg.device_id]?.area_id) || "";
-      if (areaId && isRelevantAreaEntityForSig(eId, states[eId] || null, reg)) {
-        relevantIds.add(eId);
+    for (const eId of sortedRel) {
+      const reg = entities[eId];
+      if (reg && !reg.disabled_by) {
+        const areaId = reg.area_id || (reg.device_id && devices[reg.device_id]?.area_id) || "";
         parts.push(
           `R:${eId}:${areaId}:${reg.name || ""}:${reg.icon || ""}:${reg.original_icon || ""}:${
             reg.hidden ? "1" : "0"
           }`
         );
       }
-    }
-    for (const [eId, st] of Object.entries(states)) {
-      if (
-        st?.attributes?.area_id &&
-        isRelevantAreaEntityForSig(eId, st, entities[eId] || null)
-      ) {
-        relevantIds.add(eId);
-        parts.push(`SA:${eId}:${st.attributes.area_id}`);
-      }
-    }
-    const activeCfg = this._getActiveConfig();
-    for (const eId of Object.keys(activeCfg.entity_overrides || {})) {
-      relevantIds.add(eId);
-    }
-    for (const eId of Object.keys(activeCfg.control_panel?.entity_overrides || {})) {
-      relevantIds.add(eId);
-    }
-    for (const sd of Object.values(activeCfg.shared_doorways || {})) {
-      if (sd?.door_entity) relevantIds.add(sd.door_entity);
-      if (sd?.lock_entity) relevantIds.add(sd.lock_entity);
-    }
-    for (const rm of Object.values(activeCfg.rooms || {})) {
-      for (const d of rm?.doorways || []) {
-        if (d?.door_entity) relevantIds.add(d.door_entity);
-        if (d?.lock_entity) relevantIds.add(d.lock_entity);
-      }
-      for (const w of [...(rm?.windows || []), ...(rm?.upper_windows || [])]) {
-        if (w?.window_entity) relevantIds.add(w.window_entity);
-        if (w?.shade_entity) relevantIds.add(w.shade_entity);
-      }
-    }
-
-    const sortedRel = Array.from(relevantIds).sort();
-    for (const eId of sortedRel) {
       const st = states[eId];
       if (!st) {
         parts.push(`S:${eId}:missing`);
@@ -8622,7 +9605,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       parts.push(
         `S:${eId}:${st.state}:${a.friendly_name || ""}:${a.icon || ""}:${
           a.device_class || ""
-        }:${a.brightness ?? ""}:${rgb}:${
+        }:${a.area_id || ""}:${a.brightness ?? ""}:${rgb}:${
           a.color_temp_kelvin ?? ""
         }:${a.hvac_action ?? ""}:${a.current_temperature ?? ""}:${a.temperature ?? ""}:${
           a.current_humidity ?? ""
@@ -8684,7 +9667,13 @@ export class RoomSnapCard extends BaseHTMLElement {
       return HA_RESOLVED_ICON_CACHE.get(cacheKey) || fallbackSpec;
     }
 
-    if (mode && this.isConnected && !this._pickerPreviewMode && typeof document !== "undefined") {
+    if (
+      mode &&
+      this.isConnected &&
+      !this._pickerPreviewMode &&
+      typeof document !== "undefined" &&
+      !document.hidden
+    ) {
       this._queueHaIconProbe(cacheKey, mode, ent, stateObj);
     }
     return fallbackSpec;
@@ -8802,8 +9791,14 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
     const vis = this._config?.gear_visibility || DEFAULT_CONFIG.gear_visibility;
     if (vis === "hidden") return false;
-    if (vis === "everyone") return true;
-    return this._isCurrentUserAdmin();
+    if (this._isCurrentUserAdmin()) {
+      return true;
+    }
+    const isLocked = Boolean(this._config?.admin_lock !== false);
+    if (isLocked && !HAS_USER_SPECIFIC_SETTINGS) {
+      return false;
+    }
+    return vis === "everyone";
   }
 
   _canEnterBuildMode() {
@@ -8824,6 +9819,9 @@ export class RoomSnapCard extends BaseHTMLElement {
     if (activeCfg.enable_build_button === false) {
       return false;
     }
+    if (!this._hass || !this._hass.user) {
+      return false;
+    }
     return this._isCurrentUserAdmin();
   }
 
@@ -8835,9 +9833,19 @@ export class RoomSnapCard extends BaseHTMLElement {
       gearBtn.hidden = !showGear;
       gearBtn.dataset.hidden = String(!showGear);
     }
+    if (!showGear && this._drawerOpen) {
+      this._toggleDrawer(false);
+    }
     const buildBar = this.shadowRoot?.querySelector('[data-role="build-toolbar"]');
     if (buildBar) {
       buildBar.dataset.noGear = String(!showGear);
+    }
+    const liveEditor = this.shadowRoot?.querySelector('[data-role="live-editor"]');
+    if (liveEditor) {
+      liveEditor.hass = this._hass;
+      if (typeof liveEditor.setConfig === "function") {
+        liveEditor.setConfig(this._config);
+      }
     }
   }
 
@@ -8880,7 +9888,7 @@ export class RoomSnapCard extends BaseHTMLElement {
   }
 
   _isFullHeightActive() {
-    if (this._pickerPreviewMode || this._isInsideEditDialog()) {
+    if (this._pickerPreviewMode || this._editPreview || this._isInsideEditDialog()) {
       return false;
     }
 
@@ -8982,8 +9990,31 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
   }
 
+  _isOverlayFocusedWhileOpen() {
+    const openModal = this.shadowRoot?.querySelector("dialog[open]");
+    if (openModal && typeof openModal.matches === "function" && openModal.matches(":focus-within")) {
+      return true;
+    }
+    const drawer = this.shadowRoot?.querySelector('[data-role="settings-drawer"]');
+    if (drawer && drawer.dataset.open === "true") {
+      if (typeof drawer.matches === "function" && drawer.matches(":focus-within")) {
+        return true;
+      }
+      const liveEditor = this.shadowRoot?.querySelector('[data-role="live-editor"]');
+      if (liveEditor?.shadowRoot?.activeElement) {
+        return true;
+      }
+    }
+    const insp = this.shadowRoot?.querySelector('[data-role="inspector-panel"]');
+    if (insp && insp.dataset.hidden !== "true" && this._isInspectorControlFocused()) {
+      return true;
+    }
+    return false;
+  }
+
   _handleViewportEnvironmentChange() {
     if (!this._domBuilt || this._pickerPreviewMode) return;
+    if (this._isOverlayFocusedWhileOpen()) return;
     const viewport = this.shadowRoot?.querySelector('[data-role="viewport"]');
     this._applyFullscreenHeight(viewport);
     this._syncViewportResponsiveTier(viewport);
@@ -9022,6 +10053,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       <style>
         :host {
           display: block;
+          min-width: 0;
           color-scheme: dark;
           --fs-bg: var(--ha-card-background, var(--card-background-color, #0f172a));
           --fs-text: #f8fafc;
@@ -9065,6 +10097,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         ha-card {
           position: relative;
           overflow: hidden;
+          min-width: 0;
           min-height: 220px;
           border-radius: var(--ha-card-border-radius, 16px);
           background: var(--fs-bg);
@@ -9079,6 +10112,19 @@ export class RoomSnapCard extends BaseHTMLElement {
           border-radius: 0;
           border: none;
           box-shadow: none;
+        }
+        ha-icon {
+          --mdc-icon-size: 16px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        button:focus-visible,
+        select:focus-visible,
+        input:focus-visible {
+          outline: 2px solid var(--fs-accent);
+          outline-offset: 2px;
         }
         .viewport {
           position: relative;
@@ -9128,7 +10174,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .picker-badge {
           position: absolute;
-          left: 14px;
+          inset-inline-start: 14px;
           bottom: 12px;
           padding: 4px 10px;
           border-radius: 999px;
@@ -9235,7 +10281,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         .top-header {
           position: absolute;
           top: 12px;
-          left: 14px;
+          inset-inline-start: 14px;
           z-index: 4;
           display: flex;
           align-items: center;
@@ -9267,7 +10313,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .utility-bar {
           position: absolute;
-          left: 14px;
+          inset-inline-start: 14px;
           bottom: 14px;
           z-index: 5;
           display: inline-flex;
@@ -9285,9 +10331,11 @@ export class RoomSnapCard extends BaseHTMLElement {
           appearance: none;
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 5px;
+          min-width: 32px;
           height: 32px;
-          padding: 0 10px;
+          padding: 0 9px;
           border-radius: 999px;
           border: 1px solid transparent;
           background: transparent;
@@ -9309,11 +10357,8 @@ export class RoomSnapCard extends BaseHTMLElement {
           opacity: 0.38;
           cursor: default;
         }
-        .pill-btn svg {
-          width: 15px;
-          height: 15px;
-          fill: currentColor;
-          flex-shrink: 0;
+        .pill-btn ha-icon {
+          --mdc-icon-size: 16px;
         }
         .floor-select {
           height: 30px;
@@ -9325,19 +10370,18 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
-          outline: none;
         }
         .build-toolbar {
           position: absolute;
           top: 12px;
-          right: 54px;
+          inset-inline-end: 54px;
           z-index: 6;
           display: flex;
           align-items: center;
           gap: 6px;
         }
         .build-toolbar[data-no-gear="true"] {
-          right: 12px;
+          inset-inline-end: 12px;
         }
         .build-chip-bar {
           display: inline-flex;
@@ -9366,7 +10410,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         /* Left-Side Parts Box Dock */
         .parts-box {
           position: absolute;
-          left: 12px;
+          inset-inline-start: 12px;
           top: 52px;
           max-height: calc(100% - 110px);
           z-index: 7;
@@ -9428,12 +10472,16 @@ export class RoomSnapCard extends BaseHTMLElement {
         .parts-toggle-row {
           display: flex;
           align-items: center;
-          gap: 6px;
+          gap: 5px;
           font-size: 11px;
           font-weight: 600;
           color: var(--fs-label-text);
           cursor: pointer;
           line-height: 1.2;
+        }
+        .parts-toggle-row ha-icon {
+          --mdc-icon-size: 13px;
+          color: var(--fs-muted-text);
         }
         .parts-toggle-row input[type="checkbox"] {
           width: 14px;
@@ -9497,13 +10545,14 @@ export class RoomSnapCard extends BaseHTMLElement {
           border-radius: 50%;
           background: var(--fs-accent);
           color: #020617;
-          font-size: 14px;
-          font-weight: 800;
           line-height: 1;
           display: inline-flex;
           align-items: center;
           justify-content: center;
           box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        }
+        .part-plus ha-icon {
+          --mdc-icon-size: 13px;
         }
         .part-label {
           font-size: 11px;
@@ -9537,10 +10586,13 @@ export class RoomSnapCard extends BaseHTMLElement {
           gap: 4px;
           cursor: pointer;
           touch-action: none;
-          text-align: left;
+          text-align: start;
         }
         .area-part-chip:hover {
           border-color: var(--fs-accent);
+        }
+        .area-part-chip ha-icon {
+          --mdc-icon-size: 14px;
         }
         .area-part-chip span:first-child {
           overflow: hidden;
@@ -9602,14 +10654,21 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .banner-btn {
           appearance: none;
-          padding: 3px 9px;
-          border-radius: 999px;
+          width: 26px;
+          height: 26px;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
           border: 1px solid var(--fs-input-border);
           background: var(--fs-input-bg);
           color: var(--fs-panel-text);
-          font-size: 11px;
-          font-weight: 700;
           cursor: pointer;
+          flex-shrink: 0;
+        }
+        .banner-btn ha-icon {
+          --mdc-icon-size: 15px;
         }
         .banner-btn.confirm {
           background: #10b981;
@@ -9623,7 +10682,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         /* Right Detail Inspector */
         .inspector-panel {
           position: absolute;
-          right: 12px;
+          inset-inline-end: 12px;
           top: 54px;
           bottom: 14px;
           z-index: 7;
@@ -9670,7 +10729,6 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-size: 12.5px;
           font-weight: 700;
           cursor: pointer;
-          outline: none;
         }
         .insp-room-switcher:focus {
           border-color: var(--fs-accent);
@@ -9684,8 +10742,11 @@ export class RoomSnapCard extends BaseHTMLElement {
           appearance: none;
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 4px;
-          padding: 4px 9px;
+          min-width: 28px;
+          height: 26px;
+          padding: 0 8px;
           border-radius: 999px;
           border: 1px solid rgba(16, 185, 129, 0.6);
           background: rgba(16, 185, 129, 0.16);
@@ -9694,6 +10755,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-weight: 700;
           cursor: pointer;
           flex-shrink: 0;
+        }
+        .move-trigger-btn ha-icon {
+          --mdc-icon-size: 15px;
         }
         :host([data-surface-theme="light"]) .move-trigger-btn {
           color: #047857;
@@ -9705,6 +10769,8 @@ export class RoomSnapCard extends BaseHTMLElement {
         .insp-body {
           flex: 1;
           overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
           padding: 10px 12px 14px;
           display: flex;
           flex-direction: column;
@@ -9750,6 +10816,10 @@ export class RoomSnapCard extends BaseHTMLElement {
         .seg-btn {
           flex: 1;
           appearance: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
           padding: 5px 6px;
           border-radius: 7px;
           border: 1px solid var(--fs-input-border);
@@ -9758,6 +10828,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-size: 11.5px;
           font-weight: 600;
           cursor: pointer;
+        }
+        .seg-btn ha-icon {
+          --mdc-icon-size: 14px;
         }
         .seg-btn[data-active="true"] {
           background: color-mix(in srgb, var(--fs-accent) 22%, var(--fs-input-bg));
@@ -9821,7 +10894,7 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-size: 11px;
           font-weight: 600;
           color: var(--fs-muted-text);
-          margin-left: 4px;
+          margin-inline-start: 4px;
         }
         .entity-row {
           display: flex;
@@ -9862,20 +10935,21 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .order-btn {
           appearance: none;
-          width: 20px;
+          width: 22px;
           height: 22px;
           padding: 0;
           border-radius: 5px;
           border: 1px solid var(--fs-input-border);
           background: var(--fs-panel-bg);
           color: var(--fs-panel-text);
-          font-size: 11px;
-          font-weight: 800;
           line-height: 1;
           cursor: pointer;
           display: inline-flex;
           align-items: center;
           justify-content: center;
+        }
+        .order-btn ha-icon {
+          --mdc-icon-size: 13px;
         }
         .order-btn:hover:not(:disabled) {
           border-color: var(--fs-accent);
@@ -9898,6 +10972,7 @@ export class RoomSnapCard extends BaseHTMLElement {
           appearance: none;
           width: 25px;
           height: 25px;
+          padding: 0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -9911,10 +10986,8 @@ export class RoomSnapCard extends BaseHTMLElement {
         .icon-btn:hover {
           background: color-mix(in srgb, var(--fs-panel-text) 12%, transparent);
         }
-        .icon-btn svg {
-          width: 15px;
-          height: 15px;
-          fill: currentColor;
+        .icon-btn ha-icon {
+          --mdc-icon-size: 16px;
         }
         .delete-entity-btn {
           color: var(--fs-muted-text);
@@ -9936,13 +11009,16 @@ export class RoomSnapCard extends BaseHTMLElement {
           align-items: center;
         }
         .lookup-input-wrap input {
-          padding-right: 26px;
+          padding-inline-end: 26px;
         }
         .lookup-clear-btn {
           position: absolute;
-          right: 4px;
+          inset-inline-end: 4px;
           width: 20px;
           height: 20px;
+        }
+        .lookup-clear-btn ha-icon {
+          --mdc-icon-size: 14px;
         }
         .lookup-results {
           display: flex;
@@ -10016,15 +11092,21 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .lookup-add-btn {
           appearance: none;
-          padding: 4px 8px;
+          width: 26px;
+          height: 26px;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           border-radius: 6px;
           border: 1px solid color-mix(in srgb, var(--fs-accent) 55%, transparent);
           background: color-mix(in srgb, var(--fs-accent) 18%, var(--fs-panel-bg));
           color: var(--fs-accent);
-          font-size: 11px;
-          font-weight: 700;
           cursor: pointer;
           flex-shrink: 0;
+        }
+        .lookup-add-btn ha-icon {
+          --mdc-icon-size: 16px;
         }
         .lookup-add-btn:hover {
           background: var(--fs-accent);
@@ -10036,6 +11118,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           border: 1px dashed transparent;
           opacity: 0.72;
           transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+        }
+        .action-cycle-btn ha-icon {
+          --mdc-icon-size: 14px;
         }
         .action-cycle-btn:hover {
           opacity: 1;
@@ -10058,6 +11143,10 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .danger-btn {
           appearance: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
           padding: 6px 10px;
           border-radius: 8px;
           border: 1px solid rgba(239, 68, 68, 0.55);
@@ -10066,6 +11155,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
+        }
+        .danger-btn ha-icon {
+          --mdc-icon-size: 15px;
         }
         :host([data-surface-theme="light"]) .danger-btn {
           color: #dc2626;
@@ -10088,68 +11180,181 @@ export class RoomSnapCard extends BaseHTMLElement {
         .floating-tooltip[data-hidden="true"] {
           display: none;
         }
-        .room-popover,
-        .confirm-popover {
-          position: absolute;
-          z-index: 8;
-          min-width: 196px;
-          max-width: 268px;
-          padding: 10px 12px;
-          border-radius: 12px;
-          background: var(--fs-panel-bg);
-          backdrop-filter: blur(12px);
-          border: 1px solid var(--fs-divider);
-          color: var(--fs-panel-text);
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        /* Home Assistant Top-Layer Native Modals (MODAL-*) */
+        dialog.ha-modal {
+          box-sizing: border-box;
+          padding: 0;
+          margin: auto;
+          width: min(440px, calc(100vw - 32px));
+          max-width: min(440px, calc(100vw - 32px));
+          max-height: min(85vh, calc(100dvh - 32px));
+          border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+          border-radius: var(--ha-dialog-border-radius, var(--ha-card-border-radius, 16px));
+          background: var(--card-background-color, var(--ha-card-background, #ffffff));
+          color: var(--primary-text-color, #212121);
+          box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+          overflow: hidden;
+        }
+        dialog.ha-modal[open] {
           display: flex;
           flex-direction: column;
-          gap: 7px;
         }
-        .confirm-popover {
-          z-index: 12;
-          border-color: rgba(245, 158, 11, 0.55);
+        dialog.ha-modal::backdrop {
+          background: var(--mdc-dialog-scrim-color, rgba(0, 0, 0, 0.6));
         }
-        .confirm-popover[data-danger="true"] {
-          border-color: rgba(239, 68, 68, 0.65);
+        @media (max-width: 600px) {
+          dialog.ha-modal {
+            width: 100vw;
+            max-width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            max-height: 100dvh;
+            margin: 0;
+            border: none;
+            border-radius: 0;
+            box-shadow: none;
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+          }
         }
-        .room-popover[data-hidden="true"],
-        .confirm-popover[data-hidden="true"] {
-          display: none;
-        }
-        .confirm-actions {
+        .ha-modal-surface {
           display: flex;
-          gap: 6px;
-          margin-top: 2px;
+          flex-direction: column;
+          width: 100%;
+          height: 100%;
+          min-height: 0;
+          margin: 0;
+          overflow: hidden;
         }
-        .confirm-btn {
+        .ha-modal-header {
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          min-height: 56px;
+          padding: 8px 12px;
+          border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+          flex-shrink: 0;
+        }
+        .ha-modal-title {
           flex: 1;
+          min-width: 0;
+          margin: 0;
+          font-size: 16px;
+          font-weight: 500;
+          color: var(--primary-text-color, #212121);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .ha-modal-actions {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          flex-shrink: 0;
+        }
+        .ha-modal-icon-btn {
           appearance: none;
-          padding: 6px 10px;
-          border-radius: 8px;
-          border: 1px solid var(--fs-input-border);
-          background: var(--fs-input-bg);
-          color: var(--fs-panel-text);
-          font-size: 12px;
-          font-weight: 700;
+          width: 38px;
+          height: 38px;
+          padding: 0;
+          border: none;
+          border-radius: 50%;
+          background: transparent;
+          color: var(--secondary-text-color, #727272);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           cursor: pointer;
+          flex-shrink: 0;
+          transition: color 0.15s ease, background-color 0.15s ease;
         }
-        .confirm-btn.primary {
-          background: #f59e0b;
-          border-color: #f59e0b;
-          color: #0f172a;
+        .ha-modal-icon-btn[hidden] {
+          display: none !important;
         }
-        .confirm-btn.danger {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: #ffffff;
+        .ha-modal-icon-btn ha-icon,
+        .ha-modal-confirm-btn ha-icon {
+          --mdc-icon-size: 20px;
+        }
+        .ha-modal-icon-btn:hover {
+          color: var(--primary-text-color, #212121);
+          background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
+          background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent);
+        }
+        .ha-modal-confirm-btn {
+          appearance: none;
+          width: 38px;
+          height: 38px;
+          padding: 0;
+          border: none;
+          border-radius: 50%;
+          background: var(--primary-color, #03a9f4);
+          color: var(--text-primary-color, #ffffff);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: opacity 0.15s ease;
+        }
+        .ha-modal-confirm-btn:hover {
+          opacity: 0.9;
+        }
+        .ha-modal-icon-btn:focus-visible,
+        .ha-modal-confirm-btn:focus-visible {
+          outline: 2px solid var(--primary-color, #03a9f4);
+          outline-offset: 2px;
+        }
+        .ha-modal-body {
+          flex: 1;
+          min-height: 0;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+          padding: 16px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .room-modal-stats {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .room-modal-stat-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+          background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
+          color: var(--primary-text-color, #212121);
+          font-size: 13px;
+          font-weight: 500;
+        }
+        .room-modal-stat-chip ha-icon {
+          --mdc-icon-size: 16px;
+          color: var(--secondary-text-color, #727272);
+        }
+        .room-modal-empty,
+        .confirm-modal-subtitle {
+          font-size: 14px;
+          line-height: 1.45;
+          color: var(--secondary-text-color, #727272);
+          margin: 0;
         }
         .settings-gear-btn {
           position: absolute;
           top: 12px;
-          right: 12px;
+          inset-inline-end: 12px;
           z-index: 8;
           width: 34px;
           height: 34px;
+          padding: 0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -10174,10 +11379,8 @@ export class RoomSnapCard extends BaseHTMLElement {
         .settings-gear-btn:hover {
           transform: rotate(24deg);
         }
-        .settings-gear-btn svg {
-          width: 18px;
-          height: 18px;
-          fill: currentColor;
+        .settings-gear-btn ha-icon {
+          --mdc-icon-size: 18px;
         }
         .drawer-backdrop {
           position: absolute;
@@ -10195,8 +11398,8 @@ export class RoomSnapCard extends BaseHTMLElement {
         .settings-drawer {
           position: absolute;
           top: 0;
-          right: 0;
           bottom: 0;
+          inset-inline-end: -350px;
           z-index: 11;
           width: min(334px, 92%);
           max-height: 100%;
@@ -10206,19 +11409,20 @@ export class RoomSnapCard extends BaseHTMLElement {
           background: var(--fs-panel-bg);
           color: var(--fs-panel-text);
           backdrop-filter: blur(16px);
-          border-left: 1px solid var(--fs-divider);
+          border-inline-start: 1px solid var(--fs-divider);
           box-shadow: none;
           pointer-events: none;
           visibility: hidden;
-          transform: translateX(102%);
-          transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;
+          transform: none;
+          transition: inset-inline-end 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;
           user-select: auto;
         }
         .settings-drawer[data-open="true"] {
+          inset-inline-end: 0;
           visibility: visible;
           pointer-events: auto;
           box-shadow: -10px 0 28px rgba(0, 0, 0, 0.28);
-          transform: translateX(0);
+          transform: none;
         }
         .drawer-header {
           display: flex;
@@ -10236,14 +11440,20 @@ export class RoomSnapCard extends BaseHTMLElement {
         }
         .drawer-close-btn {
           appearance: none;
+          width: 28px;
+          height: 28px;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           border: none;
           background: transparent;
           color: var(--fs-label-text);
-          font-size: 18px;
-          line-height: 1;
-          padding: 4px 6px;
           border-radius: 6px;
           cursor: pointer;
+        }
+        .drawer-close-btn ha-icon {
+          --mdc-icon-size: 18px;
         }
         .drawer-close-btn:hover {
           background: color-mix(in srgb, var(--fs-panel-text) 12%, transparent);
@@ -10251,12 +11461,13 @@ export class RoomSnapCard extends BaseHTMLElement {
         .drawer-body {
           flex: 1;
           overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
           padding: 12px 14px 16px;
         }
         .part-plus[data-placed="true"] {
           background: #10b981;
           color: #022c22;
-          font-size: 11.5px;
         }
         /* 4-Corner Screen Snap Overlay (Build Mode Control Panel Placement) */
         .corner-snap-overlay {
@@ -10278,10 +11489,14 @@ export class RoomSnapCard extends BaseHTMLElement {
           display: flex;
           align-items: center;
           justify-content: center;
+          gap: 5px;
           font-size: 11px;
           font-weight: 700;
           color: var(--fs-muted-text);
           transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+        }
+        .corner-snap-zone ha-icon {
+          --mdc-icon-size: 14px;
         }
         .corner-snap-zone[data-active="true"] {
           border-style: solid;
@@ -10387,19 +11602,16 @@ export class RoomSnapCard extends BaseHTMLElement {
           border-color: var(--fs-accent);
           box-shadow: 0 0 0 1.5px var(--fs-accent), 0 6px 18px rgba(0, 0, 0, 0.26);
         }
-        .cp-expand-btn svg {
-          width: 19px;
-          height: 19px;
-          fill: currentColor;
+        .cp-expand-btn ha-icon {
+          --mdc-icon-size: 19px;
         }
-        .viewport[data-vp-tier="mobile"] .cp-expand-btn svg {
-          width: 17px;
-          height: 17px;
+        .viewport[data-vp-tier="mobile"] .cp-expand-btn ha-icon {
+          --mdc-icon-size: 17px;
         }
         .cp-active-dot {
           position: absolute;
           top: 5px;
-          right: 5px;
+          inset-inline-end: 5px;
           width: 7px;
           height: 7px;
           border-radius: 50%;
@@ -10447,7 +11659,6 @@ export class RoomSnapCard extends BaseHTMLElement {
           font-size: 11.5px;
           font-weight: 700;
           cursor: pointer;
-          outline: none;
         }
         .viewport[data-vp-tier="mobile"] .cp-room-select,
         .viewport[data-vp-short="true"] .cp-room-select {
@@ -10467,6 +11678,7 @@ export class RoomSnapCard extends BaseHTMLElement {
           appearance: none;
           width: 25px;
           height: 25px;
+          padding: 0;
           border-radius: 7px;
           border: 1px solid transparent;
           background: transparent;
@@ -10486,15 +11698,14 @@ export class RoomSnapCard extends BaseHTMLElement {
           background: color-mix(in srgb, var(--fs-panel-text) 12%, transparent);
           color: var(--fs-panel-text);
         }
-        .cp-min-btn svg {
-          width: 14px;
-          height: 14px;
-          fill: currentColor;
+        .cp-min-btn ha-icon {
+          --mdc-icon-size: 15px;
         }
         .cp-body {
           flex: 1 1 auto;
           min-height: 0;
           overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
           overscroll-behavior: contain;
           touch-action: pan-y;
           padding: 7px;
@@ -10588,15 +11799,12 @@ export class RoomSnapCard extends BaseHTMLElement {
           border-color: var(--fs-accent);
           box-shadow: 0 0 0 3px color-mix(in srgb, var(--fs-accent) 32%, transparent);
         }
-        .cp-icon-medallion svg {
-          width: 17px;
-          height: 17px;
-          display: block;
+        .cp-icon-medallion ha-icon {
+          --mdc-icon-size: 17px;
         }
-        .viewport[data-vp-tier="mobile"] .cp-icon-medallion svg,
-        .viewport[data-vp-short="true"] .cp-icon-medallion svg {
-          width: 15px;
-          height: 15px;
+        .viewport[data-vp-tier="mobile"] .cp-icon-medallion ha-icon,
+        .viewport[data-vp-short="true"] .cp-icon-medallion ha-icon {
+          --mdc-icon-size: 15px;
         }
         .cp-short-name {
           width: 100%;
@@ -10668,24 +11876,92 @@ export class RoomSnapCard extends BaseHTMLElement {
           <div class="placement-banner" data-role="placement-banner" data-hidden="true"></div>
           <div class="utility-bar" data-role="utility-bar"></div>
           <aside class="inspector-panel" data-role="inspector-panel" data-hidden="true"></aside>
-          <div class="room-popover" data-role="room-popover" data-hidden="true"></div>
-          <div class="confirm-popover" data-role="confirm-popover" data-hidden="true"></div>
           <div class="floating-tooltip" data-role="tooltip" data-hidden="true"></div>
           <div data-role="ha-icon-probe-host" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
         </div>
+
+        <dialog
+          class="ha-modal"
+          data-role="room-modal"
+          data-modal-kind="view"
+          aria-labelledby="room-modal-title"
+        >
+          <div class="ha-modal-surface">
+            <header class="ha-modal-header" data-role="modal-header">
+              <button
+                type="button"
+                class="ha-modal-icon-btn"
+                data-modal-action="close"
+                data-haptic="light"
+                aria-label="Close"
+                title="Close"
+              >
+                <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
+              </button>
+              <h2 class="ha-modal-title" id="room-modal-title" data-role="room-modal-title"></h2>
+              <div class="ha-modal-actions">
+                <button
+                  type="button"
+                  class="ha-modal-icon-btn"
+                  data-modal-action="toggle-lights"
+                  data-haptic="light"
+                  hidden
+                  aria-label="Toggle Room Lights"
+                  title="Toggle Room Lights"
+                >
+                  <ha-icon icon="mdi:lightbulb-group-outline" aria-hidden="true"></ha-icon>
+                </button>
+              </div>
+            </header>
+            <div class="ha-modal-body" data-role="room-modal-body"></div>
+          </div>
+        </dialog>
+
+        <dialog
+          class="ha-modal"
+          data-role="confirm-modal"
+          data-modal-kind="form"
+          aria-labelledby="confirm-modal-title"
+        >
+          <form class="ha-modal-surface" data-role="confirm-modal-form" novalidate>
+            <header class="ha-modal-header" data-role="modal-header">
+              <button
+                type="button"
+                class="ha-modal-icon-btn"
+                data-modal-action="close"
+                data-haptic="light"
+                aria-label="Cancel"
+                title="Cancel"
+              >
+                <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
+              </button>
+              <h2 class="ha-modal-title" id="confirm-modal-title" data-role="confirm-modal-title"></h2>
+              <button
+                type="submit"
+                class="ha-modal-confirm-btn"
+                data-modal-action="confirm"
+                data-haptic="heavy"
+                aria-label="Confirm"
+                title="Confirm"
+              >
+                <ha-icon icon="mdi:check" aria-hidden="true"></ha-icon>
+              </button>
+            </header>
+            <div class="ha-modal-body" data-role="confirm-modal-body"></div>
+          </form>
+        </dialog>
 
         <button
           type="button"
           class="settings-gear-btn"
           data-role="settings-gear"
+          data-haptic="light"
           data-hidden="true"
           hidden
           aria-label="Card Settings"
           title="Card Settings"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/>
-          </svg>
+          <ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon>
         </button>
 
         <div class="drawer-backdrop" data-role="drawer-backdrop"></div>
@@ -10701,9 +11977,11 @@ export class RoomSnapCard extends BaseHTMLElement {
               type="button"
               class="drawer-close-btn"
               data-role="settings-close"
+              data-haptic="light"
               aria-label="Close Settings"
+              title="Close Settings"
             >
-              &times;
+              <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
             </button>
           </div>
           <div class="drawer-body" data-role="drawer-body"></div>
@@ -10711,6 +11989,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       </ha-card>
     `;
 
+    this._initHaptics();
     this._bindCoreDOMEvents();
     this._domBuilt = true;
   }
@@ -10723,7 +12002,89 @@ export class RoomSnapCard extends BaseHTMLElement {
     const backdrop = this.shadowRoot.querySelector('[data-role="drawer-backdrop"]');
     const inspectorPanel = this.shadowRoot.querySelector('[data-role="inspector-panel"]');
     const controlPanel = this.shadowRoot.querySelector('[data-role="control-panel"]');
+    const roomModal = this.shadowRoot.querySelector('[data-role="room-modal"]');
+    const confirmModal = this.shadowRoot.querySelector('[data-role="confirm-modal"]');
+    const confirmModalForm = this.shadowRoot.querySelector('[data-role="confirm-modal-form"]');
     const svg = this.shadowRoot.querySelector('[data-role="iso-svg"]');
+
+    roomModal
+      ?.querySelector('[data-modal-action="close"]')
+      ?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this._roomSummaryPopover = null;
+        this._renderRoomPopover();
+      });
+
+    roomModal
+      ?.querySelector('[data-modal-action="toggle-lights"]')
+      ?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const roomId = this._roomSummaryPopover?.roomId;
+        const room = roomId ? this._findRoomModel(roomId) : null;
+        const lights = (room?.allEntities || []).filter(
+          (e) => e.domain === "light" && !e.entity_id.startsWith("demo.")
+        );
+        const lightsOn = lights.filter((e) => e.isActive).length;
+        if (lights.length > 0 && this._hass && typeof this._hass.callService === "function") {
+          try {
+            const res = this._hass.callService("light", lightsOn > 0 ? "turn_off" : "turn_on", {
+              entity_id: lights.map((l) => l.entity_id),
+            });
+            if (res && typeof res.catch === "function") {
+              res.catch(() => this._haptic("failure"));
+            }
+          } catch (_) {
+            this._haptic("failure");
+          }
+        }
+        this._roomSummaryPopover = null;
+        this._renderRoomPopover();
+      });
+
+    roomModal?.addEventListener("close", () => {
+      if (this._roomSummaryPopover) {
+        this._roomSummaryPopover = null;
+      }
+    });
+
+    roomModal?.addEventListener("click", (ev) => {
+      if (ev.target === roomModal) {
+        this._roomSummaryPopover = null;
+        this._renderRoomPopover();
+      }
+    });
+
+    confirmModal
+      ?.querySelector('[data-modal-action="close"]')
+      ?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this._confirmActionPopover = null;
+        this._renderConfirmPopover();
+      });
+
+    confirmModalForm?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const cb = this._confirmActionPopover?.onConfirm;
+      this._confirmActionPopover = null;
+      this._renderConfirmPopover();
+      if (typeof cb === "function") {
+        cb();
+      }
+    });
+
+    confirmModal?.addEventListener("close", () => {
+      if (this._confirmActionPopover) {
+        this._confirmActionPopover = null;
+      }
+    });
+
+    confirmModal?.addEventListener("click", (ev) => {
+      if (ev.target === confirmModal) {
+        this._confirmActionPopover = null;
+        this._renderConfirmPopover();
+      }
+    });
 
     controlPanel?.addEventListener("pointerdown", (ev) => {
       ev.stopPropagation();
@@ -10817,19 +12178,21 @@ export class RoomSnapCard extends BaseHTMLElement {
 
     this.shadowRoot.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
+        if (this.shadowRoot?.querySelector("dialog.ha-modal[open]")) {
+          return;
+        }
         if (this._drawerOpen) {
+          ev.preventDefault();
           ev.stopPropagation();
           this._toggleDrawer(false);
-        } else if (this._confirmActionPopover) {
-          ev.stopPropagation();
-          this._confirmActionPopover = null;
-          this._renderConfirmPopover();
+          const gearBtn = this.shadowRoot?.querySelector('[data-role="settings-gear"]');
+          if (gearBtn && !gearBtn.hidden) {
+            gearBtn.focus({ preventScroll: true });
+          }
         } else if (this._activePlacement) {
+          ev.preventDefault();
           ev.stopPropagation();
           this.cancelActivePlacement();
-        } else if (this._roomSummaryPopover) {
-          this._roomSummaryPopover = null;
-          this._renderRoomPopover();
         }
       }
     });
@@ -10953,7 +12316,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       '[data-role="inspector-panel"]',
       '[data-role="build-toolbar"]',
       '[data-role="placement-banner"]',
-      '[data-role="confirm-popover"]',
+      "dialog[open]",
     ]) {
       const el = this.shadowRoot?.querySelector(sel);
       if (!el || el.dataset.hidden === "true") continue;
@@ -10989,6 +12352,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       height: Number(vpRect?.height) || this._lastViewportSize?.height || 480,
     };
 
+    const prevSnapSig = this._activePlacement.lastSnapSig || "";
     const cand = computePlacementCandidate({
       partType: this._activePlacement.partType,
       width: this._activePlacement.width,
@@ -11012,6 +12376,15 @@ export class RoomSnapCard extends BaseHTMLElement {
       overUiChrome: overChrome,
     });
 
+    const nextSnapSig = cand
+      ? `${cand.category}:${cand.x ?? ""}:${cand.y ?? ""}:${cand.corner ?? ""}:${
+          cand.wall?.wallId ?? ""
+        }:${cand.offset ?? ""}:${Boolean(cand.valid)}`
+      : "";
+    if (prevSnapSig && nextSnapSig && nextSnapSig !== prevSnapSig) {
+      this._haptic("selection");
+    }
+    this._activePlacement.lastSnapSig = nextSnapSig;
     this._activePlacement.candidate = cand;
     this._activePlacement.lastLocalX = localX;
     this._activePlacement.lastLocalY = localY;
@@ -11152,8 +12525,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           this._holdTimer = null;
           if (this._gesture === gesture && !gesture.hasDragged) {
             gesture.holdFired = true;
+            this._haptic("medium");
             const holdAction = this._resolveEntityAction(hit.entityId, "hold");
-            this._executeEntityAction(holdAction, hit.entityId, localX, localY);
+            this._executeEntityAction(holdAction, hit.entityId, localX, localY, { fromHold: true });
           }
         }, HOLD_DURATION_MS);
       } else if (holdEntityId && !holdEntityId.startsWith("demo.")) {
@@ -11161,8 +12535,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           this._holdTimer = null;
           if (this._gesture === gesture && !gesture.hasDragged) {
             gesture.holdFired = true;
+            this._haptic("medium");
             if (this._config?.entity_hold_action !== "none") {
-              this._fireMoreInfo(holdEntityId);
+              this._fireMoreInfo(holdEntityId, { fromHold: true });
             }
           }
         }, HOLD_DURATION_MS);
@@ -11276,6 +12651,14 @@ export class RoomSnapCard extends BaseHTMLElement {
         snapStep,
         MIN_ROOM_SIZE
       );
+      const nextResizeSig = `${resized.x}:${resized.y}:${resized.width}:${resized.depth}:${
+        resized.cut_w ?? ""
+      }:${resized.cut_d ?? ""}:${resized.cut_a ?? ""}:${resized.cut_b ?? ""}`;
+      if (g.lastSnapSig && g.lastSnapSig !== nextResizeSig) {
+        this._haptic("selection");
+      }
+      g.lastSnapSig = nextResizeSig;
+
       roomCfg.x = resized.x;
       roomCfg.y = resized.y;
       roomCfg.width = resized.width;
@@ -11320,6 +12703,11 @@ export class RoomSnapCard extends BaseHTMLElement {
         String(g.hit.entityId || "").split(".")[0]
       );
       const rel = clampEntityToSurface(g.startRoom, surf, targetWX, targetWY);
+      const nextPinSig = `${cleanNumber(rel.rx, 2)}:${cleanNumber(rel.ry, 2)}`;
+      if (g.lastSnapSig && g.lastSnapSig !== nextPinSig) {
+        this._haptic("selection");
+      }
+      g.lastSnapSig = nextPinSig;
       if (!this._workingConfig.entity_overrides) {
         this._workingConfig.entity_overrides = {};
       }
@@ -11400,6 +12788,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         if (this._buildMode && g.preDragConfig && g.dragAction === "resize-room") {
           if (this._resizeInvalidReason) {
             // Reject overlapping resize -> snap cleanly back to preDragConfig!
+            this._haptic("warning");
             this._workingConfig = deepClone(g.preDragConfig);
             this._resizeInvalidReason = null;
           } else {
@@ -11463,6 +12852,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       }
 
       if (hit.type === "move-badge" && hit.moveTarget && hit.moveKey) {
+        this._haptic("light");
         this.beginMovePart(hit.moveTarget, hit.moveKey, ev);
         return;
       }
@@ -11492,6 +12882,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         const doorRoomId = hit.roomId?.startsWith("__upper__:")
           ? hit.roomId.slice("__upper__:".length)
           : hit.roomId;
+        this._haptic("light");
         this._selectedControlPanel = false;
         this._selectedDoorwayKey = hit.doorwayKey || hit.windowKey;
         this._selectedWall = null;
@@ -11504,6 +12895,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       if (hit.type === "wall") {
         const matchedWh =
           (this._latestWallHitboxes || []).find((w) => w.wallId === hit.wallId) || hit;
+        this._haptic("light");
         this._selectedControlPanel = false;
         this._selectedWall = matchedWh;
         this._selectedDoorwayKey = null;
@@ -11514,6 +12906,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       }
 
       if ((hit.type === "room" || hit.type === "entity") && baseRoomId) {
+        this._haptic("light");
         this._selectedControlPanel = false;
         this._selectedRoomId = baseRoomId;
         this._selectedDoorwayKey = null;
@@ -11573,6 +12966,7 @@ export class RoomSnapCard extends BaseHTMLElement {
           (f) => f.floor_id === hit.connectsToFloor
         );
         if (valid) {
+          this._haptic("light");
           this._activeFloorId = hit.connectsToFloor;
           this._focusedFloorId = hit.connectsToFloor;
           this._renderScene();
@@ -11605,19 +12999,22 @@ export class RoomSnapCard extends BaseHTMLElement {
       : DEFAULT_CONFIG.entity_tap_action;
   }
 
-  _executeEntityAction(action, entityId, tapX = null, tapY = null) {
+  _executeEntityAction(action, entityId, tapX = null, tapY = null, { fromHold = false } = {}) {
     if (!entityId || entityId.startsWith("demo.")) return;
     if (action === "none") return;
     if (action === "toggle") {
-      this._triggerEntityPrimaryAction(entityId, tapX, tapY);
+      this._triggerEntityPrimaryAction(entityId, tapX, tapY, { fromHold });
       return;
     }
-    this._fireMoreInfo(entityId);
+    this._fireMoreInfo(entityId, { fromHold });
   }
 
-  _fireMoreInfo(entityId) {
+  _fireMoreInfo(entityId, { fromHold = false } = {}) {
     if (!entityId || entityId.startsWith("demo.")) return;
     if (this._config?.allow_more_info === false) return;
+    if (!fromHold) {
+      this._haptic("light");
+    }
     this.dispatchEvent(
       new CustomEvent("hass-more-info", {
         detail: { entityId },
@@ -11639,6 +13036,7 @@ export class RoomSnapCard extends BaseHTMLElement {
   }) {
     const viewport = this.shadowRoot?.querySelector('[data-role="viewport"]');
     const vRect = viewport?.getBoundingClientRect() || { width: 480, height: 360 };
+    this._haptic("warning");
     this._roomSummaryPopover = null;
     this._renderRoomPopover();
     this._confirmActionPopover = {
@@ -11674,20 +13072,35 @@ export class RoomSnapCard extends BaseHTMLElement {
     }
   }
 
-  _triggerEntityPrimaryAction(entityId, tapX = null, tapY = null) {
+  _triggerEntityPrimaryAction(entityId, tapX = null, tapY = null, { fromHold = false } = {}) {
     if (!entityId || entityId.startsWith("demo.")) return;
     if (!this._hass || typeof this._hass.callService !== "function") {
-      this._fireMoreInfo(entityId);
+      this._fireMoreInfo(entityId, { fromHold });
       return;
     }
 
     const domain = entityId.split(".")[0];
     const st = this._hass.states?.[entityId];
     const rawState = String(st?.state || "").toLowerCase();
+    if (rawState === "unavailable") {
+      this._haptic("failure");
+      return;
+    }
     const friendlyName = st?.attributes?.friendly_name || entityId;
     const requireConfirm =
       this._config?.confirm_sensitive_actions !== false &&
       isSensitiveActionEntity(entityId, st);
+
+    const invokeService = (svcDomain, svcName, svcData) => {
+      try {
+        const res = this._hass?.callService(svcDomain, svcName, svcData);
+        if (res && typeof res.catch === "function") {
+          res.catch(() => this._haptic("failure"));
+        }
+      } catch (_) {
+        this._haptic("failure");
+      }
+    };
 
     if (
       domain === "light" ||
@@ -11700,9 +13113,11 @@ export class RoomSnapCard extends BaseHTMLElement {
       domain === "input_boolean" ||
       domain === "schedule"
     ) {
-      this._hass.callService(domain, "toggle", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService(domain, "toggle", { entity_id: entityId });
     } else if (domain === "group") {
-      this._hass.callService("homeassistant", "toggle", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService("homeassistant", "toggle", { entity_id: entityId });
     } else if (domain === "cover") {
       if (requireConfirm) {
         const isClosed = rawState === "closed" || rawState === "closing";
@@ -11715,12 +13130,17 @@ export class RoomSnapCard extends BaseHTMLElement {
           x: tapX,
           y: tapY,
           onConfirm: () => {
-            this._hass?.callService("cover", "toggle", { entity_id: entityId });
+            this._expectHapticConfirmation(`entity:${entityId}`, (nextHass) => {
+              const nextSt = String(nextHass?.states?.[entityId]?.state || "").toLowerCase();
+              return Boolean(nextSt && nextSt !== "unavailable" && nextSt !== rawState);
+            });
+            invokeService("cover", "toggle", { entity_id: entityId });
           },
         });
         return;
       }
-      this._hass.callService("cover", "toggle", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService("cover", "toggle", { entity_id: entityId });
     } else if (domain === "lock") {
       const svc = rawState === "locked" ? "unlock" : "lock";
       if (requireConfirm) {
@@ -11733,35 +13153,47 @@ export class RoomSnapCard extends BaseHTMLElement {
           x: tapX,
           y: tapY,
           onConfirm: () => {
-            this._hass?.callService("lock", svc, { entity_id: entityId });
+            this._expectHapticConfirmation(`entity:${entityId}`, (nextHass) => {
+              const nextSt = String(nextHass?.states?.[entityId]?.state || "").toLowerCase();
+              return Boolean(nextSt && nextSt !== "unavailable" && nextSt !== rawState);
+            });
+            invokeService("lock", svc, { entity_id: entityId });
           },
         });
         return;
       }
-      this._hass.callService("lock", svc, { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService("lock", svc, { entity_id: entityId });
     } else if (domain === "media_player") {
-      this._hass.callService("media_player", "media_play_pause", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService("media_player", "media_play_pause", { entity_id: entityId });
     } else if (domain === "button" || domain === "input_button") {
-      this._hass.callService(domain, "press", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService(domain, "press", { entity_id: entityId });
       this._triggerActivationRipple(entityId);
     } else if (domain === "scene") {
-      this._hass.callService("scene", "turn_on", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService("scene", "turn_on", { entity_id: entityId });
       this._triggerActivationRipple(entityId);
     } else if (domain === "script") {
-      this._hass.callService("script", rawState === "on" ? "turn_off" : "turn_on", {
+      if (!fromHold) this._haptic("light");
+      invokeService("script", rawState === "on" ? "turn_off" : "turn_on", {
         entity_id: entityId,
       });
       this._triggerActivationRipple(entityId);
     } else if (domain === "input_select" || domain === "select") {
-      this._hass.callService(domain, "select_next", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService(domain, "select_next", { entity_id: entityId });
     } else if (domain === "timer") {
-      this._hass.callService("timer", rawState === "active" ? "pause" : "start", {
+      if (!fromHold) this._haptic("light");
+      invokeService("timer", rawState === "active" ? "pause" : "start", {
         entity_id: entityId,
       });
     } else if (domain === "counter") {
-      this._hass.callService("counter", "increment", { entity_id: entityId });
+      if (!fromHold) this._haptic("light");
+      invokeService("counter", "increment", { entity_id: entityId });
     } else {
-      this._fireMoreInfo(entityId);
+      this._fireMoreInfo(entityId, { fromHold });
     }
   }
 
@@ -11788,13 +13220,22 @@ export class RoomSnapCard extends BaseHTMLElement {
         .filter((e) => e.domain === "light" && !e.entity_id.startsWith("demo."))
         .map((e) => e.entity_id);
       if (roomLights.length === 0) return;
+      this._haptic("light");
       const anyOn = roomLights.some((id) => this._hass.states?.[id]?.state === "on");
-      this._hass.callService("light", anyOn ? "turn_off" : "turn_on", {
-        entity_id: roomLights,
-      });
+      try {
+        const res = this._hass.callService("light", anyOn ? "turn_off" : "turn_on", {
+          entity_id: roomLights,
+        });
+        if (res && typeof res.catch === "function") {
+          res.catch(() => this._haptic("failure"));
+        }
+      } catch (_) {
+        this._haptic("failure");
+      }
       return;
     }
 
+    this._haptic("light");
     this._confirmActionPopover = null;
     this._renderConfirmPopover();
     this._roomSummaryPopover = { roomId, x, y };
@@ -12327,15 +13768,19 @@ export class RoomSnapCard extends BaseHTMLElement {
     this._renderBuildInspector();
   }
 
-  commitActivePlacement() {
+  commitActivePlacement({ fromButton = false } = {}) {
     if (!this._buildMode || !this._workingConfig || !this._activePlacement) return false;
     const ap = this._activePlacement;
     const cand = ap.candidate;
 
     if (!cand || !cand.valid) {
+      this._haptic("warning");
       ap.shakeUntil = Date.now() + 300;
       this._renderOverlayControls(this._latestModel);
       return false;
+    }
+    if (!fromButton) {
+      this._haptic("light");
     }
 
     const beforeSnapshot = ap.preMoveSnapshot
@@ -12701,6 +14146,16 @@ export class RoomSnapCard extends BaseHTMLElement {
     drawer.dataset.open = String(this._drawerOpen);
     backdrop.dataset.open = String(this._drawerOpen);
     gearBtn.dataset.active = String(this._drawerOpen);
+    if (this._drawerOpen) {
+      const closeDrawerBtn = drawer.querySelector('[data-role="settings-close"]');
+      if (
+        closeDrawerBtn &&
+        typeof closeDrawerBtn.focus === "function" &&
+        !(typeof drawer.matches === "function" && drawer.matches(":focus-within"))
+      ) {
+        closeDrawerBtn.focus({ preventScroll: true });
+      }
+    }
   }
 
   _handleLiveEditorConfigChanged(event) {
@@ -12712,8 +14167,12 @@ export class RoomSnapCard extends BaseHTMLElement {
 
   _commitAndPersistConfig(updated) {
     const isKnownNonAdmin = Boolean(this._hass?.user && !isHassAdminUser(this._hass));
+    const isLocked = Boolean(this._config?.admin_lock !== false);
     const currentGearVis = this._config?.gear_visibility || DEFAULT_CONFIG.gear_visibility;
-    if (isKnownNonAdmin && currentGearVis !== "everyone") {
+    if (
+      isKnownNonAdmin &&
+      ((isLocked && !HAS_USER_SPECIFIC_SETTINGS) || currentGearVis !== "everyone")
+    ) {
       return;
     }
 
@@ -12732,6 +14191,12 @@ export class RoomSnapCard extends BaseHTMLElement {
       ...deepClone(updated),
       type: `custom:${CARD_TAG}`,
       card_id: cardId,
+      admin_lock: isKnownNonAdmin
+        ? isLocked
+        : Boolean(updated.admin_lock ?? this._config?.admin_lock ?? DEFAULT_CONFIG.admin_lock),
+      gear_visibility: isKnownNonAdmin
+        ? currentGearVis
+        : updated.gear_visibility || this._config?.gear_visibility || DEFAULT_CONFIG.gear_visibility,
     });
 
     const scopeChanged =
@@ -12759,6 +14224,7 @@ export class RoomSnapCard extends BaseHTMLElement {
     if (insideEditDialog) {
       this._editDialogReceivedUpdate = true;
       clearLocalConfigOverride(cardId);
+      clearLocalAdminLockOverride(cardId);
       recordPendingEditDialogConfig(cardId, this._config);
       this.dispatchEvent(
         new CustomEvent("config-changed", {
@@ -12770,19 +14236,27 @@ export class RoomSnapCard extends BaseHTMLElement {
       return;
     }
 
+    const normCardId = normalizeOwnedStorageId(cardId);
     const ownedPayload = buildOwnedStatePayload(
       this._config,
       this._rawIncomingConfig || this._lastIncomingServerConfig || {},
       cardId
     );
     if (!isKnownNonAdmin) {
-      CARD_OWNED_STATE_CACHE.set(normalizeOwnedStorageId(cardId), ownedPayload);
+      CARD_OWNED_STATE_CACHE.set(normCardId, ownedPayload);
+      CARD_OWNED_FETCHED_SET.add(normCardId);
+    } else {
+      USER_OWNED_STATE_CACHE.set(getUserOwnedCacheKey(normCardId, this._hass), ownedPayload);
     }
 
     if ((this._config.gear_visibility || DEFAULT_CONFIG.gear_visibility) === "hidden") {
       clearLocalConfigOverride(cardId);
+      clearLocalAdminLockOverride(cardId);
     } else {
       writeLocalConfigOverride(cardId, ownedPayload);
+      if (!isKnownNonAdmin) {
+        writeLocalAdminLockOverride(cardId, Boolean(this._config.admin_lock));
+      }
     }
 
     this._pendingOwnedPayload = {
@@ -14694,7 +16168,7 @@ export class RoomSnapCard extends BaseHTMLElement {
 
     // 1. Utility Pill (Fit to Screen + Floor Switcher + Exploded Stack Toggle)
     const floorOptionsHtml = showMultiFloorControls
-      ? `<select class="floor-select" data-action="switch-floor" aria-label="Select Floor" ${
+      ? `<select class="floor-select" data-action="switch-floor" aria-label="Select Floor" title="Select Floor" ${
           this._explodedMode && !this._buildMode ? "disabled" : ""
         }>
           ${candidateFloors
@@ -14710,11 +16184,17 @@ export class RoomSnapCard extends BaseHTMLElement {
 
     const explodeBtnHtml =
       showMultiFloorControls && !this._buildMode
-        ? `<button type="button" class="pill-btn" data-action="toggle-exploded" data-active="${String(
-            this._explodedMode
-          )}" title="Exploded Isometric Stack">
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.layers}"/></svg>
-            <span>Stack</span>
+        ? `<button
+            type="button"
+            class="pill-btn"
+            data-action="toggle-exploded"
+            data-haptic="light"
+            data-active="${String(this._explodedMode)}"
+            aria-pressed="${String(this._explodedMode)}"
+            aria-label="Exploded Isometric Stack"
+            title="Exploded Isometric Stack"
+          >
+            <ha-icon icon="mdi:layers-triple-outline" aria-hidden="true"></ha-icon>
           </button>`
         : "";
 
@@ -14722,190 +16202,254 @@ export class RoomSnapCard extends BaseHTMLElement {
     const lockedZoomPct = Math.round(
       (Number(isZoomLocked ? activeCfg.locked_zoom : this._zoom) || 1) * 100
     );
+    const lockZoomTitle = isZoomLocked
+      ? `Zoom locked at ${lockedZoomPct}% when card opens (click to unlock and default to Fit)`
+      : "Lock current zoom level for when exiting Build Mode and opening card";
     const lockZoomBtnHtml = this._buildMode
       ? `<button
           type="button"
           class="pill-btn"
           data-action="toggle-lock-zoom"
+          data-haptic="light"
           data-active="${String(isZoomLocked)}"
           aria-pressed="${String(isZoomLocked)}"
-          title="${
-            isZoomLocked
-              ? `Zoom locked at ${lockedZoomPct}% when card opens (click to unlock and default to Fit)`
-              : "Lock current zoom level for when exiting Build Mode and opening card"
-          }"
+          aria-label="${escapeHtml(lockZoomTitle)}"
+          title="${escapeHtml(lockZoomTitle)}"
         >
-          <svg viewBox="0 0 24 24"><path d="${isZoomLocked ? MDI_PATHS.lock : MDI_PATHS.lockOpen}"/></svg>
-          <span>${isZoomLocked ? `Zoom Locked · ${lockedZoomPct}%` : "Lock Zoom"}</span>
+          <ha-icon icon="${
+            isZoomLocked ? "mdi:lock-outline" : "mdi:lock-open-variant-outline"
+          }" aria-hidden="true"></ha-icon>
+          ${isZoomLocked ? `<span>${lockedZoomPct}%</span>` : ""}
         </button>`
       : "";
 
-    utilBar.innerHTML = `
-      <button type="button" class="pill-btn" data-action="fit-screen" title="Fit to Screen">
-        <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.fitScreen}"/></svg>
-        <span>Fit</span>
-      </button>
-      ${lockZoomBtnHtml}
-      ${floorOptionsHtml}
-      ${explodeBtnHtml}
-    `;
+    const existingFloorSelect = utilBar.querySelector('[data-action="switch-floor"]');
+    if (!existingFloorSelect || this.shadowRoot?.activeElement !== existingFloorSelect) {
+      utilBar.innerHTML = `
+        <button
+          type="button"
+          class="pill-btn"
+          data-action="fit-screen"
+          data-haptic="light"
+          aria-label="Fit to Screen"
+          title="Fit to Screen"
+        >
+          <ha-icon icon="mdi:fit-to-screen-outline" aria-hidden="true"></ha-icon>
+        </button>
+        ${lockZoomBtnHtml}
+        ${floorOptionsHtml}
+        ${explodeBtnHtml}
+      `;
 
-    utilBar.querySelector('[data-action="fit-screen"]')?.addEventListener("click", () => {
-      this._scheduleKioskIdleReset();
-      this.fitToScreen({ syncLocked: true });
-    });
-    utilBar.querySelector('[data-action="toggle-lock-zoom"]')?.addEventListener("click", () => {
-      if (!this._buildMode || !this._workingConfig) return;
-      const before = deepClone(this._workingConfig);
-      if (this._workingConfig.lock_zoom) {
-        this._workingConfig.lock_zoom = false;
-        this._workingConfig.locked_center = null;
-      } else {
-        this._workingConfig.lock_zoom = true;
-        this._captureLockedCameraIntoWorkingConfig();
-      }
-      this._pushUndoSnapshot(before);
-      this._renderScene();
-    });
-    utilBar.querySelector('[data-action="switch-floor"]')?.addEventListener("change", (ev) => {
-      this._scheduleKioskIdleReset();
-      this._activeFloorId = ev.target.value;
-      this._focusedFloorId = this._activeFloorId;
-      this._selectedWall = null;
-      this._renderScene();
-      this.fitToScreen();
-    });
-    utilBar.querySelector('[data-action="toggle-exploded"]')?.addEventListener("click", () => {
-      this._scheduleKioskIdleReset();
-      this._userToggledViewMode = true;
-      this._explodedMode = !this._explodedMode;
-      this._renderScene();
-      this.fitToScreen();
-    });
+      utilBar.querySelector('[data-action="fit-screen"]')?.addEventListener("click", () => {
+        this._scheduleKioskIdleReset();
+        this.fitToScreen({ syncLocked: true });
+      });
+      utilBar.querySelector('[data-action="toggle-lock-zoom"]')?.addEventListener("click", () => {
+        if (!this._buildMode || !this._workingConfig) return;
+        const before = deepClone(this._workingConfig);
+        if (this._workingConfig.lock_zoom) {
+          this._workingConfig.lock_zoom = false;
+          this._workingConfig.locked_center = null;
+        } else {
+          this._workingConfig.lock_zoom = true;
+          this._captureLockedCameraIntoWorkingConfig();
+        }
+        this._pushUndoSnapshot(before);
+        this._renderScene();
+      });
+      utilBar.querySelector('[data-action="switch-floor"]')?.addEventListener("change", (ev) => {
+        this._haptic("selection");
+        this._scheduleKioskIdleReset();
+        this._activeFloorId = ev.target.value;
+        this._focusedFloorId = this._activeFloorId;
+        this._selectedWall = null;
+        this._renderScene();
+        this.fitToScreen();
+      });
+      utilBar.querySelector('[data-action="toggle-exploded"]')?.addEventListener("click", () => {
+        this._scheduleKioskIdleReset();
+        this._userToggledViewMode = true;
+        this._explodedMode = !this._explodedMode;
+        this._renderScene();
+        this.fitToScreen();
+      });
+    }
 
     this._syncAccessControls();
 
     // 2. Top-Right Build Mode Action Bar
     if (this._buildMode) {
-      const showSaveLock = activeCfg.enable_build_button !== false;
-      const placedRoomsForJump = [];
-      if (!model.targetRoomLocked) {
-        for (const fl of model.floors || []) {
-          const list = model.roomsByFloor?.get(fl.floor_id) || [];
-          for (const r of list) {
-            if (r.isUpperVolume) continue;
-            placedRoomsForJump.push({
-              id: r.id,
-              name: r.name,
-              floorId: fl.floor_id,
-              floorName: fl.name,
-              isStairs: r.room_type === "stairs",
-            });
+      const existingJumpSelect = buildBar.querySelector('[data-action="toolbar-select-room"]');
+      if (existingJumpSelect && this.shadowRoot?.activeElement === existingJumpSelect) {
+        const undoBtn = buildBar.querySelector('[data-action="undo"]');
+        const redoBtn = buildBar.querySelector('[data-action="redo"]');
+        if (undoBtn) undoBtn.disabled = this._undoStack.length === 0;
+        if (redoBtn) redoBtn.disabled = this._redoStack.length === 0;
+      } else {
+        const showSaveLock = activeCfg.enable_build_button !== false;
+        const placedRoomsForJump = [];
+        if (!model.targetRoomLocked) {
+          for (const fl of model.floors || []) {
+            const list = model.roomsByFloor?.get(fl.floor_id) || [];
+            for (const r of list) {
+              if (r.isUpperVolume) continue;
+              placedRoomsForJump.push({
+                id: r.id,
+                name: r.name,
+                floorId: fl.floor_id,
+                floorName: fl.name,
+                isStairs: r.room_type === "stairs",
+              });
+            }
           }
         }
-      }
-      const isActivelyInspectingRoom = Boolean(
-        this._selectedRoomId &&
-          !this._selectedWall &&
-          !this._selectedDoorwayKey &&
-          !this._selectedControlPanel
-      );
-      const hasControlPanelInBuild = Boolean(activeCfg.control_panel);
-      const roomJumpSelectHtml =
-        placedRoomsForJump.length > 0 || hasControlPanelInBuild
-          ? `<select class="floor-select" data-action="toolbar-select-room" aria-label="Select Room" title="Select any room, closet, or Control Panel">
-               <option value="" ${
-                 !isActivelyInspectingRoom && !this._selectedControlPanel ? "selected" : ""
-               }>Select Room…</option>
-               ${
-                 hasControlPanelInBuild
-                   ? `<option value="__control_panel__" ${
-                       this._selectedControlPanel ? "selected" : ""
-                     }>🎛 Control Panel</option>`
-                   : ""
-               }
-               ${placedRoomsForJump
-                 .map(
-                   (pr) =>
-                     `<option value="${escapeHtml(pr.id)}" ${
-                       isActivelyInspectingRoom && pr.id === this._selectedRoomId ? "selected" : ""
-                     }>${escapeHtml(pr.name)}${
-                       (model.floors?.length || 0) > 1 ? ` (${escapeHtml(pr.floorName)})` : ""
-                     }</option>`
-                 )
-                 .join("")}
-             </select>`
-          : "";
+        const isActivelyInspectingRoom = Boolean(
+          this._selectedRoomId &&
+            !this._selectedWall &&
+            !this._selectedDoorwayKey &&
+            !this._selectedControlPanel
+        );
+        const hasControlPanelInBuild = Boolean(activeCfg.control_panel);
+        const roomJumpSelectHtml =
+          placedRoomsForJump.length > 0 || hasControlPanelInBuild
+            ? `<select class="floor-select" data-action="toolbar-select-room" aria-label="Select Room" title="Select any room, closet, or Control Panel">
+                 <option value="" ${
+                   !isActivelyInspectingRoom && !this._selectedControlPanel ? "selected" : ""
+                 }>Select Room…</option>
+                 ${
+                   hasControlPanelInBuild
+                     ? `<option value="__control_panel__" ${
+                         this._selectedControlPanel ? "selected" : ""
+                       }>Control Panel</option>`
+                     : ""
+                 }
+                 ${placedRoomsForJump
+                   .map(
+                     (pr) =>
+                       `<option value="${escapeHtml(pr.id)}" ${
+                         isActivelyInspectingRoom && pr.id === this._selectedRoomId
+                           ? "selected"
+                           : ""
+                       }>${escapeHtml(pr.name)}${
+                         (model.floors?.length || 0) > 1 ? ` (${escapeHtml(pr.floorName)})` : ""
+                       }</option>`
+                   )
+                   .join("")}
+               </select>`
+            : "";
 
-      buildBar.innerHTML = `
-        <div class="build-chip-bar">
-          ${roomJumpSelectHtml}
-          <button type="button" class="pill-btn" data-action="undo" title="Undo" ${
-            this._undoStack.length === 0 ? "disabled" : ""
-          }>
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.undo}"/></svg>
-          </button>
-          <button type="button" class="pill-btn" data-action="redo" title="Redo" ${
-            this._redoStack.length === 0 ? "disabled" : ""
-          }>
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.redo}"/></svg>
-          </button>
-          <button type="button" class="pill-btn" data-action="cancel-build">
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
-            <span>Cancel</span>
-          </button>
-          ${
-            showSaveLock
-              ? `<button type="button" class="pill-btn btn-save-lock" data-action="save-lock-build" title="Save layout and hide the on-canvas Build button">
-                   <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.lock}"/></svg>
-                   <span>Save &amp; Lock</span>
-                 </button>`
-              : ""
-          }
-          <button type="button" class="pill-btn btn-save" data-action="save-build">
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.check}"/></svg>
-            <span>Save</span>
-          </button>
-        </div>
-      `;
-      buildBar
-        .querySelector('[data-action="toolbar-select-room"]')
-        ?.addEventListener("change", (ev) => {
-          const targetId = ev.target.value;
-          if (!targetId) return;
-          if (targetId === "__control_panel__") {
-            this._selectControlPanelInBuild();
-            return;
-          }
-          const chosen = placedRoomsForJump.find((pr) => pr.id === targetId);
-          if (chosen && chosen.floorId && !model.targetFloorLocked) {
-            this._activeFloorId = chosen.floorId;
-            this._focusedFloorId = chosen.floorId;
-          }
-          this._selectedControlPanel = false;
-          this._selectedRoomId = targetId;
-          this._selectedWall = null;
-          this._selectedDoorwayKey = null;
-          this._renderScene();
-          this._renderBuildInspector();
-        });
-      buildBar.querySelector('[data-action="undo"]')?.addEventListener("click", () => this.undoBuild());
-      buildBar.querySelector('[data-action="redo"]')?.addEventListener("click", () => this.redoBuild());
-      buildBar
-        .querySelector('[data-action="cancel-build"]')
-        ?.addEventListener("click", () => this.cancelBuildMode());
-      buildBar
-        .querySelector('[data-action="save-lock-build"]')
-        ?.addEventListener("click", () => this.saveAndLockBuildMode());
-      buildBar
-        .querySelector('[data-action="save-build"]')
-        ?.addEventListener("click", () => this.saveBuildMode());
+        buildBar.innerHTML = `
+          <div class="build-chip-bar">
+            ${roomJumpSelectHtml}
+            <button
+              type="button"
+              class="pill-btn"
+              data-action="undo"
+              data-haptic="light"
+              aria-label="Undo"
+              title="Undo"
+              ${this._undoStack.length === 0 ? "disabled" : ""}
+            >
+              <ha-icon icon="mdi:undo" aria-hidden="true"></ha-icon>
+            </button>
+            <button
+              type="button"
+              class="pill-btn"
+              data-action="redo"
+              data-haptic="light"
+              aria-label="Redo"
+              title="Redo"
+              ${this._redoStack.length === 0 ? "disabled" : ""}
+            >
+              <ha-icon icon="mdi:redo" aria-hidden="true"></ha-icon>
+            </button>
+            <button
+              type="button"
+              class="pill-btn"
+              data-action="cancel-build"
+              data-haptic="light"
+              aria-label="Cancel Build Mode"
+              title="Cancel Build Mode"
+            >
+              <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
+            </button>
+            ${
+              showSaveLock
+                ? `<button
+                     type="button"
+                     class="pill-btn btn-save-lock"
+                     data-action="save-lock-build"
+                     data-haptic="light"
+                     aria-label="Save and Lock Layout"
+                     title="Save layout and hide the on-canvas Build button"
+                   >
+                     <ha-icon icon="mdi:lock-check-outline" aria-hidden="true"></ha-icon>
+                   </button>`
+                : ""
+            }
+            <button
+              type="button"
+              class="pill-btn btn-save"
+              data-action="save-build"
+              data-haptic="light"
+              aria-label="Save Layout"
+              title="Save Layout"
+            >
+              <ha-icon icon="mdi:check" aria-hidden="true"></ha-icon>
+            </button>
+          </div>
+        `;
+        buildBar
+          .querySelector('[data-action="toolbar-select-room"]')
+          ?.addEventListener("change", (ev) => {
+            const targetId = ev.target.value;
+            if (!targetId) return;
+            this._haptic("selection");
+            if (targetId === "__control_panel__") {
+              this._selectControlPanelInBuild();
+              return;
+            }
+            const chosen = placedRoomsForJump.find((pr) => pr.id === targetId);
+            if (chosen && chosen.floorId && !model.targetFloorLocked) {
+              this._activeFloorId = chosen.floorId;
+              this._focusedFloorId = chosen.floorId;
+            }
+            this._selectedControlPanel = false;
+            this._selectedRoomId = targetId;
+            this._selectedWall = null;
+            this._selectedDoorwayKey = null;
+            this._renderScene();
+            this._renderBuildInspector();
+          });
+        buildBar
+          .querySelector('[data-action="undo"]')
+          ?.addEventListener("click", () => this.undoBuild());
+        buildBar
+          .querySelector('[data-action="redo"]')
+          ?.addEventListener("click", () => this.redoBuild());
+        buildBar
+          .querySelector('[data-action="cancel-build"]')
+          ?.addEventListener("click", () => this.cancelBuildMode());
+        buildBar
+          .querySelector('[data-action="save-lock-build"]')
+          ?.addEventListener("click", () => this.saveAndLockBuildMode());
+        buildBar
+          .querySelector('[data-action="save-build"]')
+          ?.addEventListener("click", () => this.saveBuildMode());
+      }
     } else if (this._canShowBuildButton()) {
       buildBar.innerHTML = `
         <div class="build-chip-bar">
-          <button type="button" class="pill-btn" data-action="enter-build" title="Edit Spatial Layout">
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.pencil}"/></svg>
-            <span>Build</span>
+          <button
+            type="button"
+            class="pill-btn"
+            data-action="enter-build"
+            data-haptic="light"
+            aria-label="Edit Spatial Layout"
+            title="Edit Spatial Layout"
+          >
+            <ha-icon icon="mdi:pencil-outline" aria-hidden="true"></ha-icon>
           </button>
         </div>
       `;
@@ -14945,10 +16489,10 @@ export class RoomSnapCard extends BaseHTMLElement {
     const topLeftY = headerShown ? 50 : 14;
     const topRightY = 52;
     const zones = [
-      { key: "top-left", label: "↖ Top-Left", style: `top:${topLeftY}px;left:138px;` },
-      { key: "top-right", label: "↗ Top-Right", style: `top:${topRightY}px;right:14px;` },
-      { key: "bottom-left", label: "↙ Bottom-Left", style: `bottom:62px;left:138px;` },
-      { key: "bottom-right", label: "↘ Bottom-Right", style: `bottom:14px;right:14px;` },
+      { key: "top-left", style: `top:${topLeftY}px;left:138px;` },
+      { key: "top-right", style: `top:${topRightY}px;right:14px;` },
+      { key: "bottom-left", style: `bottom:62px;left:138px;` },
+      { key: "bottom-right", style: `bottom:14px;right:14px;` },
     ];
     const vp = this.shadowRoot?.querySelector('[data-role="viewport"]');
     const vpW = Number(vp?.getBoundingClientRect()?.width) || this._lastViewportSize?.width || 640;
@@ -14959,12 +16503,15 @@ export class RoomSnapCard extends BaseHTMLElement {
         const posStyle = z.key.endsWith("-left")
           ? z.style.replace(/left:\d+px;/, `left:${leftEdgePx}px;`)
           : z.style;
+        const meta = CONTROL_PANEL_CORNER_META[z.key];
         return `<div
           class="corner-snap-zone"
           data-snap-corner="${z.key}"
           data-active="${String(snappedCorner === z.key)}"
           style="${posStyle}"
-        >${escapeHtml(z.label)}</div>`;
+        ><ha-icon icon="${escapeHtml(meta.icon)}" aria-hidden="true"></ha-icon><span>${escapeHtml(
+          meta.shortLabel
+        )}</span></div>`;
       })
       .join("");
   }
@@ -15103,7 +16650,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       }
       return visList
         .map((ent) => {
-          const iconSpec = this._resolveEntityPinIconSpec(ent);
+          const mdiIconName = resolveEntityMdiIcon(ent);
           const itemAccent =
             ent.domain === "light"
               ? "#fbbf24"
@@ -15126,16 +16673,7 @@ export class RoomSnapCard extends BaseHTMLElement {
               aria-label="${escapeHtml(btnTitle)}"
             >
               <span class="cp-icon-medallion" aria-hidden="true">
-                <svg viewBox="${escapeHtml(iconSpec.viewBox || "0 0 24 24")}">
-                  ${
-                    iconSpec.secondaryPath
-                      ? `<path d="${escapeHtml(
-                          iconSpec.secondaryPath
-                        )}" fill="currentColor" opacity="0.45"/>`
-                      : ""
-                  }
-                  <path d="${escapeHtml(iconSpec.path)}" fill="currentColor"/>
-                </svg>
+                <ha-icon icon="${escapeHtml(mdiIconName)}" aria-hidden="true"></ha-icon>
               </span>
               <span class="cp-short-name">${escapeHtml(ent.shortName)}</span>
             </button>
@@ -15180,9 +16718,10 @@ export class RoomSnapCard extends BaseHTMLElement {
               if (moved) return;
               holdFired = true;
               pointerHandled = true;
+              this._haptic("medium");
               const anchor = computeBtnAnchor();
               const holdAction = this._resolveEntityAction(eId, "hold");
-              this._executeEntityAction(holdAction, eId, anchor.x, anchor.y);
+              this._executeEntityAction(holdAction, eId, anchor.x, anchor.y, { fromHold: true });
             }, HOLD_DURATION_MS);
           }
 
@@ -15209,6 +16748,7 @@ export class RoomSnapCard extends BaseHTMLElement {
             if (endEv.type === "pointerup" && !moved && !holdFired) {
               pointerHandled = true;
               if (this._buildMode) {
+                this._haptic("light");
                 this._selectControlPanelInBuild();
               } else {
                 const anchor = computeBtnAnchor();
@@ -15234,6 +16774,7 @@ export class RoomSnapCard extends BaseHTMLElement {
           clickEv.stopPropagation();
           if (pointerHandled) return;
           if (this._buildMode) {
+            this._haptic("light");
             this._selectControlPanelInBuild();
             return;
           }
@@ -15256,10 +16797,11 @@ export class RoomSnapCard extends BaseHTMLElement {
           type="button"
           class="cp-expand-btn"
           data-action="expand-control-panel"
+          data-haptic="light"
           aria-label="Open Control Panel"
           title="${escapeHtml(expandTitle)}"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MDI_PATHS.controlPanel}"/></svg>
+          <ha-icon icon="mdi:view-dashboard-outline" aria-hidden="true"></ha-icon>
           ${anyActive ? `<span class="cp-active-dot" aria-hidden="true"></span>` : ""}
         </button>
       `;
@@ -15339,10 +16881,11 @@ export class RoomSnapCard extends BaseHTMLElement {
           type="button"
           class="cp-min-btn"
           data-action="minimize-control-panel"
+          data-haptic="light"
           aria-label="Hide Control Panel"
           title="Shrink Control Panel to corner icon"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MDI_PATHS.minimizePanel}"/></svg>
+          <ha-icon icon="mdi:arrow-collapse" aria-hidden="true"></ha-icon>
         </button>
       </div>
       <div
@@ -15372,6 +16915,7 @@ export class RoomSnapCard extends BaseHTMLElement {
     });
     roomSel?.addEventListener("change", (ev) => {
       ev.stopPropagation();
+      this._haptic("selection");
       this._controlPanelRoomId = ev.target.value;
       this._scheduleKioskIdleReset();
       this._renderControlPanel(model, activeCfg);
@@ -15389,6 +16933,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         return;
       }
       ev.stopPropagation();
+      this._haptic("light");
       this._selectControlPanelInBuild();
     });
 
@@ -15396,6 +16941,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       if (!this._buildMode) return;
       if (ev.target?.closest?.("[data-cp-entity]")) return;
       ev.stopPropagation();
+      this._haptic("light");
       this._selectControlPanelInBuild();
     });
 
@@ -15476,16 +17022,25 @@ export class RoomSnapCard extends BaseHTMLElement {
           (p) => p.id === "door" || p.id === "window" || p.id === "control-panel"
         )
       : fullCatalog;
+    const collapseLabel = this._partsBoxCollapsed ? "Expand Parts Box" : "Collapse Parts Box";
 
     partsBox.innerHTML = `
       <div class="parts-header">
         <span class="parts-title">${
           this._partsBoxCollapsed ? "Parts" : isSingleRoomFocus ? "Room Parts" : "Parts Box"
         }</span>
-        <button type="button" class="icon-btn" data-action="toggle-parts-collapse" title="${
-          this._partsBoxCollapsed ? "Expand Parts Box" : "Collapse Parts Box"
-        }" style="width:22px;height:22px;">
-          ${this._partsBoxCollapsed ? "›" : "‹"}
+        <button
+          type="button"
+          class="icon-btn"
+          data-action="toggle-parts-collapse"
+          data-haptic="light"
+          aria-label="${collapseLabel}"
+          title="${collapseLabel}"
+          style="width:22px;height:22px;"
+        >
+          <ha-icon icon="${
+            this._partsBoxCollapsed ? "mdi:chevron-right" : "mdi:chevron-left"
+          }" aria-hidden="true"></ha-icon>
         </button>
       </div>
       <div class="parts-body">
@@ -15500,6 +17055,7 @@ export class RoomSnapCard extends BaseHTMLElement {
             data-active="${String(
               apType === p.id || (p.id === "control-panel" && Boolean(this._selectedControlPanel))
             )}"
+            aria-label="${escapeHtml(p.label)}"
             title="${
               p.id === "control-panel"
                 ? p.placed
@@ -15510,9 +17066,9 @@ export class RoomSnapCard extends BaseHTMLElement {
           >
             <div class="part-glyph">
               <svg viewBox="0 0 68 36" aria-hidden="true">${p.svg}</svg>
-              <span class="part-plus" data-placed="${String(Boolean(p.placed))}" aria-hidden="true">${
-                p.placed ? "✓" : "+"
-              }</span>
+              <span class="part-plus" data-placed="${String(Boolean(p.placed))}" aria-hidden="true">
+                <ha-icon icon="${p.placed ? "mdi:check" : "mdi:plus"}" aria-hidden="true"></ha-icon>
+              </span>
             </div>
             <span class="part-label">${p.label}</span>
           </button>
@@ -15532,10 +17088,11 @@ export class RoomSnapCard extends BaseHTMLElement {
                    data-part-area="${escapeHtml(a.area_id)}"
                    data-part-area-name="${escapeHtml(a.name)}"
                    data-part-floor="${escapeHtml(a.floor_id)}"
+                   aria-label="Place ${escapeHtml(a.name)} onto floorplan"
                    title="Place ${escapeHtml(a.name)} onto floorplan"
                  >
                    <span>${escapeHtml(a.name)}</span>
-                   <strong>+</strong>
+                   <ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon>
                  </button>
                `
                  )
@@ -15546,9 +17103,16 @@ export class RoomSnapCard extends BaseHTMLElement {
         ${
           missingCount > 0
             ? `<div class="parts-subhead">Cleanup</div>
-               <button type="button" class="area-part-chip" data-action="cleanup-missing">
+               <button
+                 type="button"
+                 class="area-part-chip"
+                 data-action="cleanup-missing"
+                 data-haptic="heavy"
+                 aria-label="Remove ${missingCount} deleted registry items"
+                 title="Remove ${missingCount} deleted registry items"
+               >
                  <span>${missingCount} deleted</span>
-                 <strong>✕</strong>
+                 <ha-icon icon="mdi:delete-sweep-outline" aria-hidden="true"></ha-icon>
                </button>`
             : ""
         }
@@ -15558,16 +17122,22 @@ export class RoomSnapCard extends BaseHTMLElement {
           <input
             type="checkbox"
             data-build-toggle="show_grid"
+            data-haptic="light"
+            aria-label="Show grid lines"
             ${activeCfg.show_grid !== false ? "checked" : ""}
           />
+          <ha-icon icon="mdi:grid" aria-hidden="true"></ha-icon>
           <span>Grid lines</span>
         </label>
         <label class="parts-toggle-row" title="Show or hide N / S / E / W compass markers in Build Mode">
           <input
             type="checkbox"
             data-build-toggle="show_compass"
+            data-haptic="light"
+            aria-label="Show compass"
             ${activeCfg.show_compass !== false ? "checked" : ""}
           />
+          <ha-icon icon="mdi:compass-outline" aria-hidden="true"></ha-icon>
           <span>Compass</span>
         </label>
       </div>
@@ -15620,6 +17190,7 @@ export class RoomSnapCard extends BaseHTMLElement {
           const dist = Math.hypot(moveEv.clientX - startX, moveEv.clientY - startY);
           if (!startedDrag && dist >= 6) {
             startedDrag = true;
+            this._haptic("light");
             this.startPartPlacement(partType, { ...extraOpts, pointerMode: "drag" }, moveEv);
           }
           if (startedDrag && this._activePlacement) {
@@ -15652,11 +17223,13 @@ export class RoomSnapCard extends BaseHTMLElement {
               this._renderOverlayControls(this._latestModel);
             }
           } else if (partType === "control-panel") {
+            this._haptic("light");
             if (this._activePlacement) {
               this.cancelActivePlacement();
             }
             this.addOrSelectControlPanel(DEFAULT_CONTROL_PANEL_CORNER);
           } else {
+            this._haptic("light");
             // Simple click/tap on `+`: toggle off if clicking the same active part, else spawn at cursor!
             if (
               this._activePlacement?.mode === "create" &&
@@ -15683,6 +17256,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       // Keyboard / synthetic `.click()` accessibility fallback
       btn.addEventListener("click", (clickEv) => {
         if (pointerHandled) return;
+        this._haptic("light");
         if (partType === "control-panel") {
           if (this._activePlacement) {
             this.cancelActivePlacement();
@@ -15743,17 +17317,34 @@ export class RoomSnapCard extends BaseHTMLElement {
       <span>${escapeHtml(reasonText)}</span>
       ${
         showDropBtn
-          ? `<button type="button" class="banner-btn confirm" data-action="confirm-drop" ${
-              isValid ? "" : "disabled"
-            }>✓ Drop</button>`
+          ? `<button
+               type="button"
+               class="banner-btn confirm"
+               data-action="confirm-drop"
+               data-haptic="light"
+               aria-label="Drop Here"
+               title="Drop Here"
+               ${isValid ? "" : "disabled"}
+             >
+               <ha-icon icon="mdi:check" aria-hidden="true"></ha-icon>
+             </button>`
           : ""
       }
-      <button type="button" class="banner-btn" data-action="cancel-drop">✕ Cancel</button>
+      <button
+        type="button"
+        class="banner-btn"
+        data-action="cancel-drop"
+        data-haptic="light"
+        aria-label="Cancel Placement"
+        title="Cancel Placement"
+      >
+        <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
+      </button>
     `;
 
     banner.querySelector('[data-action="confirm-drop"]')?.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      this.commitActivePlacement();
+      this.commitActivePlacement({ fromButton: true });
     });
     banner.querySelector('[data-action="cancel-drop"]')?.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -16202,15 +17793,15 @@ export class RoomSnapCard extends BaseHTMLElement {
       const multiRoomControlsHtml = !cpInfo.isSingleRoom
         ? `
           <div class="insp-field">
-            <label>Default Room on Open</label>
-            <select data-cp-field="default_room">
+            <label for="insp-cp-default-room">Default Room on Open</label>
+            <select id="insp-cp-default-room" data-cp-field="default_room">
               <option value="auto" ${curDefaultRoom === "auto" ? "selected" : ""}>Active Floor First Room (Auto)</option>
               ${buildRoomSelectOptions(curDefaultRoom)}
             </select>
           </div>
           <div class="insp-field">
-            <label>Configure Room Controls</label>
-            <select data-action="cp-switch-inspected-room">
+            <label for="insp-cp-configure-room">Configure Room Controls</label>
+            <select id="insp-cp-configure-room" data-action="cp-switch-inspected-room">
               ${buildRoomSelectOptions(activeRoomEntry?.id || "")}
             </select>
           </div>
@@ -16259,27 +17850,36 @@ export class RoomSnapCard extends BaseHTMLElement {
                             class="order-btn"
                             data-cp-move-order="${escapeHtml(e.entity_id)}"
                             data-cp-move-dir="-1"
+                            data-haptic="light"
+                            aria-label="Move ${escapeHtml(e.shortName)} up on Control Panel"
                             title="Move up on Control Panel"
                             ${disableUp ? "disabled" : ""}
-                          >↑</button>
+                          >
+                            <ha-icon icon="mdi:arrow-up" aria-hidden="true"></ha-icon>
+                          </button>
                           <button
                             type="button"
                             class="order-btn"
                             data-cp-move-order="${escapeHtml(e.entity_id)}"
                             data-cp-move-dir="1"
+                            data-haptic="light"
+                            aria-label="Move ${escapeHtml(e.shortName)} down on Control Panel"
                             title="Move down on Control Panel"
                             ${disableDown ? "disabled" : ""}
-                          >↓</button>
+                          >
+                            <ha-icon icon="mdi:arrow-down" aria-hidden="true"></ha-icon>
+                          </button>
                         </div>
                         <button
                           type="button"
                           class="icon-btn"
                           data-cp-toggle-entity="${escapeHtml(e.entity_id)}"
                           data-next-vis="false"
+                          data-haptic="light"
                           title="Hide from Control Panel"
                           aria-label="Hide ${escapeHtml(e.shortName)} from Control Panel"
                         >
-                          <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.eye}"/></svg>
+                          <ha-icon icon="mdi:eye-outline" aria-hidden="true"></ha-icon>
                         </button>
                       </div>`;
                   })
@@ -16312,10 +17912,11 @@ export class RoomSnapCard extends BaseHTMLElement {
                           class="icon-btn"
                           data-cp-toggle-entity="${escapeHtml(e.entity_id)}"
                           data-next-vis="true"
+                          data-haptic="light"
                           title="Show on Control Panel"
                           aria-label="Show ${escapeHtml(e.shortName)} on Control Panel"
                         >
-                          <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.eyeOff}"/></svg>
+                          <ha-icon icon="mdi:eye-off-outline" aria-hidden="true"></ha-icon>
                         </button>
                       </div>`;
                   })
@@ -16329,11 +17930,25 @@ export class RoomSnapCard extends BaseHTMLElement {
         <div class="insp-header">
           <span class="insp-title">Control Panel</span>
           <div style="display:flex;align-items:center;gap:4px;">
-            <button type="button" class="move-trigger-btn" data-action="move-control-panel" title="Drag Control Panel to another screen corner">
-              ✥ Move
+            <button
+              type="button"
+              class="move-trigger-btn"
+              data-action="move-control-panel"
+              data-haptic="light"
+              aria-label="Move Control Panel to another screen corner"
+              title="Drag Control Panel to another screen corner"
+            >
+              <ha-icon icon="mdi:cursor-move" aria-hidden="true"></ha-icon>
             </button>
-            <button type="button" class="icon-btn" data-action="close-insp" aria-label="Close Inspector">
-              <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
+            <button
+              type="button"
+              class="icon-btn"
+              data-action="close-insp"
+              data-haptic="light"
+              aria-label="Close Inspector"
+              title="Close Inspector"
+            >
+              <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
             </button>
           </div>
         </div>
@@ -16347,8 +17962,14 @@ export class RoomSnapCard extends BaseHTMLElement {
                      type="button"
                      class="seg-btn"
                      data-cp-corner="${cKey}"
+                     data-haptic="light"
                      data-active="${String(cKey === curCorner)}"
-                   >${escapeHtml(CONTROL_PANEL_CORNER_META[cKey].shortLabel)}</button>`
+                     title="${escapeHtml(CONTROL_PANEL_CORNER_META[cKey].label)}"
+                   ><ha-icon icon="${escapeHtml(
+                     CONTROL_PANEL_CORNER_META[cKey].icon
+                   )}" aria-hidden="true"></ha-icon><span>${escapeHtml(
+                    CONTROL_PANEL_CORNER_META[cKey].shortLabel
+                  )}</span></button>`
               ).join("")}
             </div>
           </div>
@@ -16359,6 +17980,8 @@ export class RoomSnapCard extends BaseHTMLElement {
               <input
                 type="checkbox"
                 data-cp-field="start_minimized"
+                data-haptic="light"
+                aria-label="Start Minimized to Icon"
                 ${cpCfg.start_minimized ? "checked" : ""}
               />
             </label>
@@ -16378,9 +18001,13 @@ export class RoomSnapCard extends BaseHTMLElement {
                       type="button"
                       class="seg-btn"
                       data-inspect-room="${escapeHtml(activeRoomEntry.id)}"
+                      data-haptic="light"
                       style="flex:0 0 auto;padding:4px 8px;"
+                      aria-label="Edit ${escapeHtml(activeRoomEntry.name)}"
                       title="Open ${escapeHtml(activeRoomEntry.name)} Inspector to add or remove room entities"
-                    >Edit ${escapeHtml(activeRoomEntry.name)} →</button>
+                    ><span>Edit ${escapeHtml(
+                      activeRoomEntry.name
+                    )}</span><ha-icon icon="mdi:arrow-right" aria-hidden="true"></ha-icon></button>
                   </div>
                   <div style="font-size:11px;color:var(--fs-muted-text);line-height:1.38;">
                     Order and hide/unhide below apply only to this Control Panel (2.5D room pins stay unchanged). Add or remove entities in the room itself.
@@ -16392,13 +18019,14 @@ export class RoomSnapCard extends BaseHTMLElement {
                              activeRoomEntry.name
                            )} yet. Click <strong>Edit ${escapeHtml(
                              activeRoomEntry.name
-                           )} →</strong> above to add entities to the room.
+                           )}</strong> above to add entities to the room.
                          </div>`
                       : `
                         <div class="insp-field">
                           <input
                             type="text"
                             placeholder="Filter panel entities…"
+                            aria-label="Filter panel entities"
                             value="${escapeHtml(this._controlPanelFilterQuery || "")}"
                             data-role="cp-entity-search"
                             autocomplete="off"
@@ -16414,8 +18042,16 @@ export class RoomSnapCard extends BaseHTMLElement {
               : `<div style="font-size:12px;color:var(--fs-muted-text);">Place a room on the floorplan to populate Control Panel entities.</div>`
           }
 
-          <button type="button" class="danger-btn" data-action="remove-control-panel">
-            Remove Control Panel
+          <button
+            type="button"
+            class="danger-btn"
+            data-action="remove-control-panel"
+            data-haptic="heavy"
+            aria-label="Remove Control Panel"
+            title="Remove Control Panel"
+          >
+            <ha-icon icon="mdi:delete-outline" aria-hidden="true"></ha-icon>
+            <span>Remove Control Panel</span>
           </button>
         </div>
       `;
@@ -16451,6 +18087,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       });
 
       panel.querySelector('[data-cp-field="default_room"]')?.addEventListener("change", (ev) => {
+        this._haptic("selection");
         const before = deepClone(this._workingConfig);
         const val = ev.target.value;
         if (!val || val === "auto") {
@@ -16469,6 +18106,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         ?.addEventListener("change", (ev) => {
           const nextRId = ev.target.value;
           if (!nextRId) return;
+          this._haptic("selection");
           this._controlPanelRoomId = nextRId;
           this._renderControlPanel(model, this._workingConfig);
           this._renderBuildInspector();
@@ -16613,8 +18251,15 @@ export class RoomSnapCard extends BaseHTMLElement {
       panel.innerHTML = `
         <div class="insp-header">
           <span class="insp-title">${escapeHtml(wallTitle)}</span>
-          <button type="button" class="icon-btn" data-action="close-insp" aria-label="Close Inspector">
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="close-insp"
+            data-haptic="light"
+            aria-label="Close Inspector"
+            title="Close Inspector"
+          >
+            <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
           </button>
         </div>
         <div class="insp-body">
@@ -16632,17 +18277,29 @@ export class RoomSnapCard extends BaseHTMLElement {
           ${
             !model.targetRoomLocked
               ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">
-                   <button type="button" class="seg-btn" data-inspect-room="${escapeHtml(
-                     liveWh.roomId
-                   )}" style="padding:5px 8px;">
-                     Inspect ${escapeHtml(roomAName)} →
+                   <button
+                     type="button"
+                     class="seg-btn"
+                     data-inspect-room="${escapeHtml(liveWh.roomId)}"
+                     data-haptic="light"
+                     style="padding:5px 8px;"
+                     title="Inspect ${escapeHtml(roomAName)}"
+                   >
+                     <span>Inspect ${escapeHtml(roomAName)}</span>
+                     <ha-icon icon="mdi:arrow-right" aria-hidden="true"></ha-icon>
                    </button>
                    ${
                      isShared && liveWh.partnerRoomId
-                       ? `<button type="button" class="seg-btn" data-inspect-room="${escapeHtml(
-                           liveWh.partnerRoomId
-                         )}" style="padding:5px 8px;">
-                            Inspect ${escapeHtml(roomBName)} →
+                       ? `<button
+                            type="button"
+                            class="seg-btn"
+                            data-inspect-room="${escapeHtml(liveWh.partnerRoomId)}"
+                            data-haptic="light"
+                            style="padding:5px 8px;"
+                            title="Inspect ${escapeHtml(roomBName)}"
+                          >
+                            <span>Inspect ${escapeHtml(roomBName)}</span>
+                            <ha-icon icon="mdi:arrow-right" aria-hidden="true"></ha-icon>
                           </button>`
                        : ""
                    }
@@ -16655,10 +18312,10 @@ export class RoomSnapCard extends BaseHTMLElement {
               ? `<div class="insp-field">
                    <span>Wall Visibility</span>
                    <div class="seg-group">
-                     <button type="button" class="seg-btn" data-wall-hidden="false" data-active="${String(
+                     <button type="button" class="seg-btn" data-wall-hidden="false" data-haptic="light" data-active="${String(
                        !isHiddenWall
                      )}">Solid Wall</button>
-                     <button type="button" class="seg-btn" data-wall-hidden="true" data-active="${String(
+                     <button type="button" class="seg-btn" data-wall-hidden="true" data-haptic="light" data-active="${String(
                        isHiddenWall
                      )}">Hidden (Open Passage)</button>
                    </div>
@@ -16677,15 +18334,17 @@ export class RoomSnapCard extends BaseHTMLElement {
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   ${
                     !isUpper
-                      ? `<button type="button" class="seg-btn" data-action="wall-add-door" style="padding:7px 8px;">
-                           + Add Door Here
+                      ? `<button type="button" class="seg-btn" data-action="wall-add-door" data-haptic="light" style="padding:7px 8px;">
+                           <ha-icon icon="mdi:door-open" aria-hidden="true"></ha-icon>
+                           <span>Add Door</span>
                          </button>`
                       : ""
                   }
                   ${
                     !isShared
-                      ? `<button type="button" class="seg-btn" data-action="wall-add-window" style="padding:7px 8px;">
-                           + Add Window Here
+                      ? `<button type="button" class="seg-btn" data-action="wall-add-window" data-haptic="light" style="padding:7px 8px;">
+                           <ha-icon icon="mdi:window-closed-variant" aria-hidden="true"></ha-icon>
+                           <span>Add Window</span>
                          </button>`
                       : ""
                   }
@@ -16704,7 +18363,7 @@ export class RoomSnapCard extends BaseHTMLElement {
                           <span class="entity-row-name">${
                             op.kind === "window" ? `Window #${idx + 1}` : `Doorway #${idx + 1}`
                           } (${cleanNumber(op.end - op.start, 2)}u)</span>
-                          <button type="button" class="seg-btn" style="flex:0 0 auto;padding:3px 8px;" data-select-opening="${escapeHtml(
+                          <button type="button" class="seg-btn" data-haptic="light" style="flex:0 0 auto;padding:3px 8px;" data-select-opening="${escapeHtml(
                             op.key
                           )}">Inspect</button>
                         </div>`
@@ -16788,8 +18447,8 @@ export class RoomSnapCard extends BaseHTMLElement {
           ? `<div class="insp-field">
                <span>Wall Opening Type</span>
                <div class="seg-group">
-                 <button type="button" class="seg-btn" data-convert-to="door" data-active="false">Doorway</button>
-                 <button type="button" class="seg-btn" data-active="true">Window</button>
+                 <button type="button" class="seg-btn" data-convert-to="door" data-haptic="light" data-active="false">Doorway</button>
+                 <button type="button" class="seg-btn" data-haptic="light" data-active="true">Window</button>
                </div>
              </div>`
           : `<div style="font-size:11.5px;color:var(--fs-accent);padding:6px 8px;border-radius:7px;background:rgba(56,189,248,0.12);">
@@ -16797,8 +18456,9 @@ export class RoomSnapCard extends BaseHTMLElement {
              </div>`;
 
         const promoteBtnHtml = !isUpper
-          ? `<button type="button" class="seg-btn" data-action="promote-upper-win" style="padding:7px 8px;border-color:color-mix(in srgb,var(--fs-accent) 45%,transparent);">
-               ↑ Move to 2nd-Floor Upper Wall (High Ceiling)
+          ? `<button type="button" class="seg-btn" data-action="promote-upper-win" data-haptic="light" style="padding:7px 8px;border-color:color-mix(in srgb,var(--fs-accent) 45%,transparent);">
+               <ha-icon icon="mdi:arrow-up" aria-hidden="true"></ha-icon>
+               <span>Move to 2nd-Floor Upper Wall</span>
              </button>`
           : "";
 
@@ -16806,11 +18466,25 @@ export class RoomSnapCard extends BaseHTMLElement {
           <div class="insp-header">
             <span class="insp-title">${isUpper ? "2nd-Floor Window" : "Exterior Window"}</span>
             <div style="display:flex;align-items:center;gap:4px;">
-              <button type="button" class="move-trigger-btn" data-action="move-opening" title="Slide or move window along exterior walls">
-                ✥ Move
+              <button
+                type="button"
+                class="move-trigger-btn"
+                data-action="move-opening"
+                data-haptic="light"
+                aria-label="Slide or move window along exterior walls"
+                title="Slide or move window along exterior walls"
+              >
+                <ha-icon icon="mdi:cursor-move" aria-hidden="true"></ha-icon>
               </button>
-              <button type="button" class="icon-btn" data-action="close-insp" aria-label="Close Inspector">
-                <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
+              <button
+                type="button"
+                class="icon-btn"
+                data-action="close-insp"
+                data-haptic="light"
+                aria-label="Close Inspector"
+                title="Close Inspector"
+              >
+                <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
               </button>
             </div>
           </div>
@@ -16818,8 +18492,8 @@ export class RoomSnapCard extends BaseHTMLElement {
             ${switchToDoorHtml}
 
             <div class="insp-field">
-              <label>Window Open / Closed Sensor (Optional)</label>
-              <select data-win-field="window_entity">
+              <label for="insp-win-sensor">Window Open / Closed Sensor (Optional)</label>
+              <select id="insp-win-sensor" data-win-field="window_entity">
                 <option value="">None (Use Default State)</option>
                 ${windowSensors
                   .map(
@@ -16835,18 +18509,18 @@ export class RoomSnapCard extends BaseHTMLElement {
             <div class="insp-field">
               <span>Default Window State (When No Sensor)</span>
               <div class="seg-group">
-                <button type="button" class="seg-btn" data-win-default="closed" data-active="${String(
+                <button type="button" class="seg-btn" data-win-default="closed" data-haptic="light" data-active="${String(
                   defaultSash === "closed"
                 )}">Closed</button>
-                <button type="button" class="seg-btn" data-win-default="open" data-active="${String(
+                <button type="button" class="seg-btn" data-win-default="open" data-haptic="light" data-active="${String(
                   defaultSash === "open"
                 )}">Open</button>
               </div>
             </div>
 
             <div class="insp-field">
-              <label>Shades / Blinds Entity (Optional)</label>
-              <select data-win-field="shade_entity">
+              <label for="insp-win-shade">Shades / Blinds Entity (Optional)</label>
+              <select id="insp-win-shade" data-win-field="shade_entity">
                 <option value="">None</option>
                 ${shadeEntities
                   .map(
@@ -16861,15 +18535,15 @@ export class RoomSnapCard extends BaseHTMLElement {
 
             <div class="insp-grid">
               <div class="insp-field">
-                <label>Width (${cleanNumber(winObj.width ?? 1.2, 1)}u)</label>
-                <input type="range" min="0.6" max="2.8" step="0.2" value="${cleanNumber(
+                <label for="insp-win-width">Width (${cleanNumber(winObj.width ?? 1.2, 1)}u)</label>
+                <input id="insp-win-width" type="range" min="0.6" max="2.8" step="0.2" value="${cleanNumber(
                   winObj.width ?? 1.2,
                   2
                 )}" data-win-field="width"/>
               </div>
               <div class="insp-field">
-                <label>Wall Offset (${Math.round(Number(winObj.offset ?? 0.5) * 100)}%)</label>
-                <input type="range" min="0.08" max="0.92" step="0.04" value="${cleanNumber(
+                <label for="insp-win-offset">Wall Offset (${Math.round(Number(winObj.offset ?? 0.5) * 100)}%)</label>
+                <input id="insp-win-offset" type="range" min="0.08" max="0.92" step="0.04" value="${cleanNumber(
                   winObj.offset ?? 0.5,
                   2
                 )}" data-win-field="offset"/>
@@ -16878,8 +18552,16 @@ export class RoomSnapCard extends BaseHTMLElement {
 
             ${promoteBtnHtml}
 
-            <button type="button" class="danger-btn" data-action="remove-window">
-              Remove Window
+            <button
+              type="button"
+              class="danger-btn"
+              data-action="remove-window"
+              data-haptic="heavy"
+              aria-label="Remove Window"
+              title="Remove Window"
+            >
+              <ha-icon icon="mdi:delete-outline" aria-hidden="true"></ha-icon>
+              <span>Remove Window</span>
             </button>
           </div>
         `;
@@ -16930,21 +18612,25 @@ export class RoomSnapCard extends BaseHTMLElement {
           );
         }
         panel.querySelector('[data-win-field="window_entity"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateWin((w) => {
             w.window_entity = ev.target.value || null;
           });
         });
         panel.querySelector('[data-win-field="shade_entity"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateWin((w) => {
             w.shade_entity = ev.target.value || null;
           });
         });
         panel.querySelector('[data-win-field="width"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateWin((w) => {
             w.width = cleanNumber(Number(ev.target.value), 2);
           });
         });
         panel.querySelector('[data-win-field="offset"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateWin((w) => {
             w.offset = cleanNumber(Number(ev.target.value), 2);
           });
@@ -17016,8 +18702,8 @@ export class RoomSnapCard extends BaseHTMLElement {
           ? `<div class="insp-field">
                <span>Wall Opening Type</span>
                <div class="seg-group">
-                 <button type="button" class="seg-btn" data-active="true">Doorway</button>
-                 <button type="button" class="seg-btn" data-convert-to="window" data-active="false">Window</button>
+                 <button type="button" class="seg-btn" data-haptic="light" data-active="true">Doorway</button>
+                 <button type="button" class="seg-btn" data-convert-to="window" data-haptic="light" data-active="false">Window</button>
                </div>
              </div>`
           : "";
@@ -17031,12 +18717,12 @@ export class RoomSnapCard extends BaseHTMLElement {
                    <div class="seg-group">
                      <button type="button" class="seg-btn" data-door-opens="${escapeHtml(
                        roomAId
-                     )}" data-active="${String(doorObj.opens_into === roomAId)}">${escapeHtml(
+                     )}" data-haptic="light" data-active="${String(doorObj.opens_into === roomAId)}">${escapeHtml(
                   roomAName
                 )}</button>
                      <button type="button" class="seg-btn" data-door-opens="${escapeHtml(
                        roomBId
-                     )}" data-active="${String(doorObj.opens_into !== roomAId)}">${escapeHtml(
+                     )}" data-haptic="light" data-active="${String(doorObj.opens_into !== roomAId)}">${escapeHtml(
                   roomBName
                 )}</button>
                    </div>
@@ -17044,10 +18730,10 @@ export class RoomSnapCard extends BaseHTMLElement {
               : `<div class="insp-field">
                    <span>Opens Into</span>
                    <div class="seg-group">
-                     <button type="button" class="seg-btn" data-door-opens="interior" data-active="${String(
+                     <button type="button" class="seg-btn" data-door-opens="interior" data-haptic="light" data-active="${String(
                        doorObj.opens_into !== "exterior"
                      )}">${escapeHtml(roomAName)} (Interior)</button>
-                     <button type="button" class="seg-btn" data-door-opens="exterior" data-active="${String(
+                     <button type="button" class="seg-btn" data-door-opens="exterior" data-haptic="light" data-active="${String(
                        doorObj.opens_into === "exterior"
                      )}">Exterior (Outside)</button>
                    </div>
@@ -17057,11 +18743,25 @@ export class RoomSnapCard extends BaseHTMLElement {
           <div class="insp-header">
             <span class="insp-title">${isShared ? "Shared Doorway" : "Exterior Doorway"}</span>
             <div style="display:flex;align-items:center;gap:4px;">
-              <button type="button" class="move-trigger-btn" data-action="move-opening" title="Slide or move doorway along walls">
-                ✥ Move
+              <button
+                type="button"
+                class="move-trigger-btn"
+                data-action="move-opening"
+                data-haptic="light"
+                aria-label="Slide or move doorway along walls"
+                title="Slide or move doorway along walls"
+              >
+                <ha-icon icon="mdi:cursor-move" aria-hidden="true"></ha-icon>
               </button>
-              <button type="button" class="icon-btn" data-action="close-insp" aria-label="Close Inspector">
-                <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
+              <button
+                type="button"
+                class="icon-btn"
+                data-action="close-insp"
+                data-haptic="light"
+                aria-label="Close Inspector"
+                title="Close Inspector"
+              >
+                <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
               </button>
             </div>
           </div>
@@ -17071,13 +18771,13 @@ export class RoomSnapCard extends BaseHTMLElement {
             <div class="insp-field">
               <span>Door Style &amp; Hinge</span>
               <div class="seg-group">
-                <button type="button" class="seg-btn" data-door-swing="left" data-active="${String(
+                <button type="button" class="seg-btn" data-door-swing="left" data-haptic="light" data-active="${String(
                   swing === "left"
                 )}">Left Hinge</button>
-                <button type="button" class="seg-btn" data-door-swing="right" data-active="${String(
+                <button type="button" class="seg-btn" data-door-swing="right" data-haptic="light" data-active="${String(
                   swing === "right"
                 )}">Right Hinge</button>
-                <button type="button" class="seg-btn" data-door-swing="sliding" data-active="${String(
+                <button type="button" class="seg-btn" data-door-swing="sliding" data-haptic="light" data-active="${String(
                   swing === "sliding"
                 )}">Sliding</button>
               </div>
@@ -17086,8 +18786,8 @@ export class RoomSnapCard extends BaseHTMLElement {
             ${opensIntoHtml}
 
             <div class="insp-field">
-              <label>Open / Closed Sensor (Optional)</label>
-              <select data-door-field="door_entity">
+              <label for="insp-door-sensor">Open / Closed Sensor (Optional)</label>
+              <select id="insp-door-sensor" data-door-field="door_entity">
                 <option value="">None (Use Default State)</option>
                 ${doorContacts
                   .map(
@@ -17103,18 +18803,18 @@ export class RoomSnapCard extends BaseHTMLElement {
             <div class="insp-field">
               <span>Default Leaf State (When No Sensor)</span>
               <div class="seg-group">
-                <button type="button" class="seg-btn" data-door-default="open" data-active="${String(
+                <button type="button" class="seg-btn" data-door-default="open" data-haptic="light" data-active="${String(
                   defaultState === "open"
                 )}">Open</button>
-                <button type="button" class="seg-btn" data-door-default="closed" data-active="${String(
+                <button type="button" class="seg-btn" data-door-default="closed" data-haptic="light" data-active="${String(
                   defaultState === "closed"
                 )}">Closed</button>
               </div>
             </div>
 
             <div class="insp-field">
-              <label>Door Lock Entity (Optional)</label>
-              <select data-door-field="lock_entity">
+              <label for="insp-door-lock">Door Lock Entity (Optional)</label>
+              <select id="insp-door-lock" data-door-field="lock_entity">
                 <option value="">None</option>
                 ${lockEntities
                   .map(
@@ -17129,23 +18829,31 @@ export class RoomSnapCard extends BaseHTMLElement {
 
             <div class="insp-grid">
               <div class="insp-field">
-                <label>Width (${cleanNumber(doorObj.width ?? 0.9, 2)}u)</label>
-                <input type="range" min="0.55" max="1.6" step="0.05" value="${cleanNumber(
+                <label for="insp-door-width">Width (${cleanNumber(doorObj.width ?? 0.9, 2)}u)</label>
+                <input id="insp-door-width" type="range" min="0.55" max="1.6" step="0.05" value="${cleanNumber(
                   doorObj.width ?? 0.9,
                   2
                 )}" data-door-field="width"/>
               </div>
               <div class="insp-field">
-                <label>Wall Offset (${Math.round(Number(doorObj.offset ?? 0.5) * 100)}%)</label>
-                <input type="range" min="0.08" max="0.92" step="0.04" value="${cleanNumber(
+                <label for="insp-door-offset">Wall Offset (${Math.round(Number(doorObj.offset ?? 0.5) * 100)}%)</label>
+                <input id="insp-door-offset" type="range" min="0.08" max="0.92" step="0.04" value="${cleanNumber(
                   doorObj.offset ?? 0.5,
                   2
                 )}" data-door-field="offset"/>
               </div>
             </div>
 
-            <button type="button" class="danger-btn" data-action="remove-doorway">
-              Remove Doorway
+            <button
+              type="button"
+              class="danger-btn"
+              data-action="remove-doorway"
+              data-haptic="heavy"
+              aria-label="Remove Doorway"
+              title="Remove Doorway"
+            >
+              <ha-icon icon="mdi:delete-outline" aria-hidden="true"></ha-icon>
+              <span>Remove Doorway</span>
             </button>
           </div>
         `;
@@ -17200,15 +18908,19 @@ export class RoomSnapCard extends BaseHTMLElement {
           );
         }
         panel.querySelector('[data-door-field="door_entity"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateDoor((d) => { d.door_entity = ev.target.value || null; });
         });
         panel.querySelector('[data-door-field="lock_entity"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateDoor((d) => { d.lock_entity = ev.target.value || null; });
         });
         panel.querySelector('[data-door-field="width"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateDoor((d) => { d.width = cleanNumber(Number(ev.target.value), 2); });
         });
         panel.querySelector('[data-door-field="offset"]')?.addEventListener("change", (ev) => {
+          this._haptic("selection");
           mutateDoor((d) => { d.offset = cleanNumber(Number(ev.target.value), 2); });
         });
         panel.querySelector('[data-action="remove-doorway"]')?.addEventListener("click", () => {
@@ -17254,8 +18966,8 @@ export class RoomSnapCard extends BaseHTMLElement {
       !model.targetRoomLocked &&
       (availableUnplacedAreas.length > 0 || isLinkedHaArea || isVirtualRoom)
         ? `<div class="insp-field">
-             <label>Linked Home Assistant Area</label>
-             <select data-action="relink-area">
+             <label for="insp-relink-area">Linked Home Assistant Area</label>
+             <select id="insp-relink-area" data-action="relink-area">
                <option value="__custom__" ${!isLinkedHaArea ? "selected" : ""}>Custom / Unlinked Room</option>
                ${
                  isLinkedHaArea
@@ -17279,8 +18991,8 @@ export class RoomSnapCard extends BaseHTMLElement {
     const customRoomLabelHtml =
       !isStairs && !isLinkedHaArea
         ? `<div class="insp-field">
-             <label>Room Label</label>
-             <input type="text" value="${escapeHtml(
+             <label for="insp-custom-label">Room Label</label>
+             <input id="insp-custom-label" type="text" value="${escapeHtml(
                roomCfg.custom_label || roomModel.name || "Room"
              )}" data-room-field="custom_label"/>
            </div>`
@@ -17289,8 +19001,8 @@ export class RoomSnapCard extends BaseHTMLElement {
     const floorSelectHtml =
       model.floors.length > 1 && !model.targetRoomLocked
         ? `<div class="insp-field">
-             <label>Floor</label>
-             <select data-room-field="floor_id">
+             <label for="insp-room-floor">Floor</label>
+             <select id="insp-room-floor" data-room-field="floor_id">
                ${model.floors
                  .map(
                    (fl) =>
@@ -17306,8 +19018,8 @@ export class RoomSnapCard extends BaseHTMLElement {
     const stairsSpecificHtml = isStairs
       ? `
         <div class="insp-field">
-          <label>Staircase Label</label>
-          <input type="text" value="${escapeHtml(
+          <label for="insp-stair-label">Staircase Label</label>
+          <input id="insp-stair-label" type="text" value="${escapeHtml(
             roomCfg.custom_label || roomModel.name || "Stairs"
           )}" data-room-field="custom_label"/>
         </div>
@@ -17315,16 +19027,22 @@ export class RoomSnapCard extends BaseHTMLElement {
           <span>Climb / Travel Direction (No Spiral Stairs)</span>
           <div class="seg-group">
             ${[
-              ["n", "↑ N"],
-              ["e", "→ E"],
-              ["s", "↓ S"],
-              ["w", "← W"],
+              ["n", "mdi:arrow-up", "N", "Climb North"],
+              ["e", "mdi:arrow-right", "E", "Climb East"],
+              ["s", "mdi:arrow-down", "S", "Climb South"],
+              ["w", "mdi:arrow-left", "W", "Climb West"],
             ]
               .map(
-                ([val, lbl]) =>
-                  `<button type="button" class="seg-btn" data-stair-dir="${val}" data-active="${String(
-                    (roomCfg.stair_direction || "n") === val
-                  )}">${lbl}</button>`
+                ([val, ic, lbl, ttl]) =>
+                  `<button
+                     type="button"
+                     class="seg-btn"
+                     data-stair-dir="${val}"
+                     data-haptic="light"
+                     data-active="${String((roomCfg.stair_direction || "n") === val)}"
+                     aria-label="${ttl}"
+                     title="${ttl}"
+                   ><ha-icon icon="${ic}" aria-hidden="true"></ha-icon><span>${lbl}</span></button>`
               )
               .join("")}
           </div>
@@ -17332,13 +19050,13 @@ export class RoomSnapCard extends BaseHTMLElement {
         <div class="insp-field">
           <span>Callout &amp; Enclosure</span>
           <div class="seg-group">
-            <button type="button" class="seg-btn" data-stair-slope="up" data-active="${String(
+            <button type="button" class="seg-btn" data-stair-slope="up" data-haptic="light" data-active="${String(
               (roomCfg.stair_slope || "up") !== "down"
             )}">UP</button>
-            <button type="button" class="seg-btn" data-stair-slope="down" data-active="${String(
+            <button type="button" class="seg-btn" data-stair-slope="down" data-haptic="light" data-active="${String(
               roomCfg.stair_slope === "down"
             )}">DN</button>
-            <button type="button" class="seg-btn" data-stair-rail="toggle" data-active="${String(
+            <button type="button" class="seg-btn" data-stair-rail="toggle" data-haptic="light" data-active="${String(
               Boolean(roomCfg.stair_open_railing)
             )}">Open Rail</button>
           </div>
@@ -17346,8 +19064,8 @@ export class RoomSnapCard extends BaseHTMLElement {
         ${
           otherFloors.length > 0
             ? `<div class="insp-field">
-                 <label>Connects To Floor</label>
-                 <select data-room-field="connects_to_floor">
+                 <label for="insp-connects-floor">Connects To Floor</label>
+                 <select id="insp-connects-floor" data-room-field="connects_to_floor">
                    <option value="">None</option>
                    ${otherFloors
                      .map(
@@ -17361,11 +19079,12 @@ export class RoomSnapCard extends BaseHTMLElement {
                </div>
                ${
                  roomCfg.connects_to_floor
-                   ? `<button type="button" class="seg-btn" data-action="mirror-stairs" style="padding:6px 8px;">
-                        Mirror Landing on ${escapeHtml(
+                   ? `<button type="button" class="seg-btn" data-action="mirror-stairs" data-haptic="light" style="padding:6px 8px;">
+                        <ha-icon icon="mdi:stairs" aria-hidden="true"></ha-icon>
+                        <span>Mirror Landing on ${escapeHtml(
                           model.floors.find((f) => f.floor_id === roomCfg.connects_to_floor)
                             ?.name || roomCfg.connects_to_floor
-                        )}
+                        )}</span>
                       </button>`
                    : ""
                }`
@@ -17374,36 +19093,51 @@ export class RoomSnapCard extends BaseHTMLElement {
       `
       : `
         <div style="display:flex;gap:6px;">
-          <button type="button" class="seg-btn" data-action="quick-add-window" style="padding:6px 8px;">
-            + Add Window
+          <button type="button" class="seg-btn" data-action="quick-add-window" data-haptic="light" style="padding:6px 8px;">
+            <ha-icon icon="mdi:window-closed-variant" aria-hidden="true"></ha-icon>
+            <span>Add Window</span>
           </button>
           ${
             roomCfg.spans_two_floors && roomModel.resolved_upper_floor_id
-              ? `<button type="button" class="seg-btn" data-action="jump-upper-floor" style="padding:6px 8px;">
-                   Edit 2nd-Floor Upper Wall →
+              ? `<button type="button" class="seg-btn" data-action="jump-upper-floor" data-haptic="light" style="padding:6px 8px;">
+                   <span>Edit 2nd-Floor Upper Wall</span>
+                   <ha-icon icon="mdi:arrow-right" aria-hidden="true"></ha-icon>
                  </button>`
               : ""
           }
         </div>
         <label style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--fs-label-text);cursor:pointer;">
           <span>Double-Height Ceiling (2x Floors)</span>
-          <input type="checkbox" data-room-field="spans_two_floors" ${
-            roomCfg.spans_two_floors ? "checked" : ""
-          }/>
+          <input
+            type="checkbox"
+            data-room-field="spans_two_floors"
+            data-haptic="light"
+            aria-label="Double-Height Ceiling (2x Floors)"
+            ${roomCfg.spans_two_floors ? "checked" : ""}
+          />
         </label>
       `;
 
+    const deleteRoomLabel = isVirtualRoom
+      ? isStairs
+        ? "Remove Stairs Block"
+        : "Delete Custom Room"
+      : "Unplace Area (Return to Parts Box)";
     const deleteRoomBtnHtml = model.targetRoomLocked
       ? ""
-      : isVirtualRoom
-        ? `<button type="button" class="danger-btn" data-action="delete-virtual-room">
-             ${isStairs ? "Remove Stairs Block" : "Delete Custom Room"}
+      : isVirtualRoom || totalRoomsCount > 1
+        ? `<button
+             type="button"
+             class="danger-btn"
+             data-action="delete-virtual-room"
+             data-haptic="heavy"
+             aria-label="${deleteRoomLabel}"
+             title="${deleteRoomLabel}"
+           >
+             <ha-icon icon="mdi:delete-outline" aria-hidden="true"></ha-icon>
+             <span>${deleteRoomLabel}</span>
            </button>`
-        : totalRoomsCount > 1
-          ? `<button type="button" class="danger-btn" data-action="delete-virtual-room">
-               Unplace Area (Return to Parts Box)
-             </button>`
-          : "";
+        : "";
 
     // Room Switcher dropdown in Inspector Header (solves compact closet selection!)
     const multiFloor = (model.floors?.length || 0) > 1;
@@ -17456,7 +19190,7 @@ export class RoomSnapCard extends BaseHTMLElement {
                        : `${sideLabels[hw.side] || "Exterior"} Wall`;
                    return `<div class="entity-row">
                      <span class="entity-row-name">${escapeHtml(desc)}</span>
-                     <button type="button" class="seg-btn" style="flex:0 0 auto;padding:3px 7px;" data-restore-hidden-wall="${escapeHtml(
+                     <button type="button" class="seg-btn" data-haptic="light" style="flex:0 0 auto;padding:3px 7px;" data-restore-hidden-wall="${escapeHtml(
                        hw.wallId
                      )}">Restore Solid</button>
                    </div>`;
@@ -17480,18 +19214,22 @@ export class RoomSnapCard extends BaseHTMLElement {
       ? this._workingConfig.entity_tap_action
       : DEFAULT_CONFIG.entity_tap_action;
     const actionMetaFor = (mode) => {
-      if (mode === "toggle") return { label: "Toggle", icon: MDI_PATHS.power };
-      if (mode === "none") return { label: "Do Nothing", icon: MDI_PATHS.cancel };
-      return { label: "More Info", icon: MDI_PATHS.info };
+      if (mode === "toggle") return { label: "Toggle", icon: "mdi:power" };
+      if (mode === "none") return { label: "Do Nothing", icon: "mdi:cancel" };
+      return { label: "More Info", icon: "mdi:information-outline" };
     };
 
     const topDisplayTogglesHtml = `
       <div class="insp-toggles-box" data-role="room-display-toggles">
         <label class="insp-toggle-row">
           <span>Show Room Label</span>
-          <input type="checkbox" data-room-field="show_label" ${
-            roomCfg.show_label !== false ? "checked" : ""
-          }/>
+          <input
+            type="checkbox"
+            data-room-field="show_label"
+            data-haptic="light"
+            aria-label="Show Room Label"
+            ${roomCfg.show_label !== false ? "checked" : ""}
+          />
         </label>
         ${
           !isStairs && roomModel.hasTempSensor
@@ -17499,9 +19237,13 @@ export class RoomSnapCard extends BaseHTMLElement {
                  <span>Show Temp Pill<span class="insp-toggle-hint" data-role="room-temp-pill-hint">${
                    roomModel.tempSummary ? `(${escapeHtml(roomModel.tempSummary)})` : ""
                  }</span></span>
-                 <input type="checkbox" data-room-field="show_temp_pill" ${
-                   roomCfg.show_temp_pill !== false ? "checked" : ""
-                 }/>
+                 <input
+                   type="checkbox"
+                   data-room-field="show_temp_pill"
+                   data-haptic="light"
+                   aria-label="Show Temp Pill"
+                   ${roomCfg.show_temp_pill !== false ? "checked" : ""}
+                 />
                </label>`
             : ""
         }
@@ -17511,9 +19253,13 @@ export class RoomSnapCard extends BaseHTMLElement {
                  <span>Show Humidity Pill<span class="insp-toggle-hint" data-role="room-humidity-pill-hint">${
                    roomModel.humiditySummary ? `(${escapeHtml(roomModel.humiditySummary)})` : ""
                  }</span></span>
-                 <input type="checkbox" data-room-field="show_humidity_pill" ${
-                   roomCfg.show_humidity_pill !== false ? "checked" : ""
-                 }/>
+                 <input
+                   type="checkbox"
+                   data-room-field="show_humidity_pill"
+                   data-haptic="light"
+                   aria-label="Show Humidity Pill"
+                   ${roomCfg.show_humidity_pill !== false ? "checked" : ""}
+                 />
                </label>`
             : ""
         }
@@ -17596,22 +19342,33 @@ export class RoomSnapCard extends BaseHTMLElement {
                       data-move-entity-order="${escapeHtml(e.entity_id)}"
                       data-move-surface="${surfKey}"
                       data-move-dir="-1"
+                      data-haptic="light"
+                      aria-label="Move ${escapeHtml(e.name)} earlier on ${escapeHtml(surfMeta.label)}"
                       title="Move earlier on ${escapeHtml(surfMeta.label)}"
                       ${disableUp ? "disabled" : ""}
-                    >↑</button>
+                    >
+                      <ha-icon icon="mdi:arrow-up" aria-hidden="true"></ha-icon>
+                    </button>
                     <button
                       type="button"
                       class="order-btn"
                       data-move-entity-order="${escapeHtml(e.entity_id)}"
                       data-move-surface="${surfKey}"
                       data-move-dir="1"
+                      data-haptic="light"
+                      aria-label="Move ${escapeHtml(e.name)} later on ${escapeHtml(surfMeta.label)}"
                       title="Move later on ${escapeHtml(surfMeta.label)}"
                       ${disableDown ? "disabled" : ""}
-                    >↓</button>
+                    >
+                      <ha-icon icon="mdi:arrow-down" aria-hidden="true"></ha-icon>
+                    </button>
                   </div>
-                  <select class="elev-select" data-elev-entity="${escapeHtml(
-                    e.entity_id
-                  )}" title="Attach to Wall, Ceiling, or Floor">
+                  <select
+                    class="elev-select"
+                    data-elev-entity="${escapeHtml(e.entity_id)}"
+                    aria-label="Surface for ${escapeHtml(e.name)}"
+                    title="Attach to Wall, Ceiling, or Floor"
+                  >
                     ${ENTITY_SURFACES.map(
                       (sk) =>
                         `<option value="${sk}" ${
@@ -17623,17 +19380,24 @@ export class RoomSnapCard extends BaseHTMLElement {
                     type="button"
                     class="icon-btn action-cycle-btn"
                     data-cycle-entity-action="${escapeHtml(e.entity_id)}"
+                    data-haptic="light"
                     data-overridden="${String(isTapOverridden)}"
                     data-action-mode="${effectiveTapMode}"
                     title="${escapeHtml(actionBtnTitle)}"
                     aria-label="${escapeHtml(actionBtnTitle)}"
                   >
-                    <svg viewBox="0 0 24 24"><path d="${curMeta.icon}"/></svg>
+                    <ha-icon icon="${curMeta.icon}" aria-hidden="true"></ha-icon>
                   </button>
-                  <button type="button" class="icon-btn" data-toggle-entity="${escapeHtml(
-                    e.entity_id
-                  )}" data-next-vis="false" title="Hide Pin">
-                    <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.eye}"/></svg>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    data-toggle-entity="${escapeHtml(e.entity_id)}"
+                    data-next-vis="false"
+                    data-haptic="light"
+                    aria-label="Hide ${escapeHtml(e.name)} Pin"
+                    title="Hide Pin"
+                  >
+                    <ha-icon icon="mdi:eye-outline" aria-hidden="true"></ha-icon>
                   </button>
                 </div>`;
             })
@@ -17684,8 +19448,12 @@ export class RoomSnapCard extends BaseHTMLElement {
                       type="button"
                       class="lookup-add-btn"
                       data-add-manual-entity="${escapeHtml(m.entity_id)}"
+                      data-haptic="light"
+                      aria-label="Add ${escapeHtml(m.name)} to ${escapeHtml(roomModel.name)}"
                       title="Add ${escapeHtml(m.name)} to ${escapeHtml(roomModel.name)}"
-                    >+ Add</button>
+                    >
+                      <ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon>
+                    </button>
                   </div>`
                 )
                 .join("")
@@ -17726,17 +19494,25 @@ export class RoomSnapCard extends BaseHTMLElement {
                         ? `<span class="entity-kind-badge">${escapeHtml(e.kindBadge)}</span>`
                         : ""
                     }
-                    <button type="button" class="icon-btn" data-toggle-entity="${escapeHtml(
-                      e.entity_id
-                    )}" data-next-vis="true" title="Show Pin">
-                      <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.eyeOff}"/></svg>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      data-toggle-entity="${escapeHtml(e.entity_id)}"
+                      data-next-vis="true"
+                      data-haptic="light"
+                      aria-label="Show ${escapeHtml(e.name)} Pin"
+                      title="Show Pin"
+                    >
+                      <ha-icon icon="mdi:eye-off-outline" aria-hidden="true"></ha-icon>
                     </button>
-                    <button type="button" class="icon-btn delete-entity-btn" data-delete-hidden-entity="${escapeHtml(
-                      e.entity_id
-                    )}" title="Remove from Room" aria-label="Remove ${escapeHtml(
-                      e.name
-                    )} from Room">
-                      <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.trash}"/></svg>
+                    <button
+                      type="button"
+                      class="icon-btn delete-entity-btn"
+                      data-delete-hidden-entity="${escapeHtml(e.entity_id)}"
+                      title="Remove from Room"
+                      aria-label="Remove ${escapeHtml(e.name)} from Room"
+                    >
+                      <ha-icon icon="mdi:delete-outline" aria-hidden="true"></ha-icon>
                     </button>
                   </div>`
                 )
@@ -17751,11 +19527,25 @@ export class RoomSnapCard extends BaseHTMLElement {
       <div class="insp-header">
         ${headerTitleOrSwitcherHtml}
         <div style="display:flex;align-items:center;gap:4px;">
-          <button type="button" class="move-trigger-btn" data-action="move-room" title="Move on grid">
-            ✥ Move
+          <button
+            type="button"
+            class="move-trigger-btn"
+            data-action="move-room"
+            data-haptic="light"
+            aria-label="Move room on grid"
+            title="Move on grid"
+          >
+            <ha-icon icon="mdi:cursor-move" aria-hidden="true"></ha-icon>
           </button>
-          <button type="button" class="icon-btn" data-action="close-insp" aria-label="Close Room Drawer">
-            <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="close-insp"
+            data-haptic="light"
+            aria-label="Close Room Drawer"
+            title="Close Room Drawer"
+          >
+            <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
           </button>
         </div>
       </div>
@@ -17769,10 +19559,10 @@ export class RoomSnapCard extends BaseHTMLElement {
             ? `<div class="insp-field">
                  <span>Space Type</span>
                  <div class="seg-group">
-                   <button type="button" class="seg-btn" data-room-type="room" data-active="${String(
+                   <button type="button" class="seg-btn" data-room-type="room" data-haptic="light" data-active="${String(
                      !isStairs
                    )}">Standard Room</button>
-                   <button type="button" class="seg-btn" data-room-type="stairs" data-active="${String(
+                   <button type="button" class="seg-btn" data-room-type="stairs" data-haptic="light" data-active="${String(
                      isStairs
                    )}">Stairs</button>
                  </div>
@@ -17782,14 +19572,14 @@ export class RoomSnapCard extends BaseHTMLElement {
 
         <div class="insp-grid">
           <div class="insp-field">
-            <label>Width (units)</label>
-            <input type="number" min="1" max="30" step="${
+            <label for="insp-room-width">Width (units)</label>
+            <input id="insp-room-width" type="number" min="1" max="30" step="${
               Number(this._workingConfig.grid_snap) || 0.5
             }" value="${roomCfg.width}" data-room-field="width"/>
           </div>
           <div class="insp-field">
-            <label>Depth (units)</label>
-            <input type="number" min="1" max="30" step="${
+            <label for="insp-room-depth">Depth (units)</label>
+            <input id="insp-room-depth" type="number" min="1" max="30" step="${
               Number(this._workingConfig.grid_snap) || 0.5
             }" value="${roomCfg.depth}" data-room-field="depth"/>
           </div>
@@ -17797,16 +19587,16 @@ export class RoomSnapCard extends BaseHTMLElement {
 
         <div class="insp-grid">
           <div class="insp-field">
-            <label>Wall Height</label>
-            <input type="number" min="0.6" max="3.0" step="0.1" value="${
+            <label for="insp-room-wall-height">Wall Height</label>
+            <input id="insp-room-wall-height" type="number" min="0.6" max="3.0" step="0.1" value="${
               roomCfg.wall_height ?? this._workingConfig.wall_height ?? 1.4
             }" data-room-field="wall_height"/>
           </div>
           ${
             !isStairs
               ? `<div class="insp-field">
-                   <label>Shape Preset</label>
-                   <select data-room-field="shape">
+                   <label for="insp-room-shape">Shape Preset</label>
+                   <select id="insp-room-shape" data-room-field="shape">
                      <option value="rect" ${(roomCfg.shape || "rect") === "rect" ? "selected" : ""}>Rectangle</option>
                      <option value="l-ne" ${roomCfg.shape === "l-ne" ? "selected" : ""}>L-Shape (NE Notch)</option>
                      <option value="l-nw" ${roomCfg.shape === "l-nw" ? "selected" : ""}>L-Shape (NW Notch)</option>
@@ -17830,12 +19620,12 @@ export class RoomSnapCard extends BaseHTMLElement {
             return `
               <div class="insp-grid">
                 <div class="insp-field">
-                  <label>Notch Width (u)</label>
-                  <input type="number" min="0.5" max="${cleanNumber(sp.w - 0.5)}" step="${stepVal}" value="${sp.cutW}" data-room-notch="l_cut_w"/>
+                  <label for="insp-notch-l-w">Notch Width (u)</label>
+                  <input id="insp-notch-l-w" type="number" min="0.5" max="${cleanNumber(sp.w - 0.5)}" step="${stepVal}" value="${sp.cutW}" data-room-notch="l_cut_w"/>
                 </div>
                 <div class="insp-field">
-                  <label>Notch Depth (u)</label>
-                  <input type="number" min="0.5" max="${cleanNumber(sp.d - 0.5)}" step="${stepVal}" value="${sp.cutD}" data-room-notch="l_cut_d"/>
+                  <label for="insp-notch-l-d">Notch Depth (u)</label>
+                  <input id="insp-notch-l-d" type="number" min="0.5" max="${cleanNumber(sp.d - 0.5)}" step="${stepVal}" value="${sp.cutD}" data-room-notch="l_cut_d"/>
                 </div>
               </div>`;
           }
@@ -17848,22 +19638,22 @@ export class RoomSnapCard extends BaseHTMLElement {
             return `
               <div class="insp-grid">
                 <div class="insp-field">
-                  <label>Stem Length (u)</label>
-                  <input type="number" min="0.5" max="28" step="${stepVal}" value="${stemLen}" data-room-notch="t_stem_len"/>
+                  <label for="insp-notch-t-len">Stem Length (u)</label>
+                  <input id="insp-notch-t-len" type="number" min="0.5" max="28" step="${stepVal}" value="${stemLen}" data-room-notch="t_stem_len"/>
                 </div>
                 <div class="insp-field">
-                  <label>Stem Width (u)</label>
-                  <input type="number" min="0.5" max="28" step="${stepVal}" value="${stemWid}" data-room-notch="t_stem_width"/>
+                  <label for="insp-notch-t-wid">Stem Width (u)</label>
+                  <input id="insp-notch-t-wid" type="number" min="0.5" max="28" step="${stepVal}" value="${stemWid}" data-room-notch="t_stem_width"/>
                 </div>
               </div>
               <div class="insp-grid">
                 <div class="insp-field">
-                  <label>${armALabel}</label>
-                  <input type="number" min="0.5" max="28" step="${stepVal}" value="${sp.cutA}" data-room-notch="t_arm_a"/>
+                  <label for="insp-notch-t-arma">${armALabel}</label>
+                  <input id="insp-notch-t-arma" type="number" min="0.5" max="28" step="${stepVal}" value="${sp.cutA}" data-room-notch="t_arm_a"/>
                 </div>
                 <div class="insp-field">
-                  <label>${armBLabel}</label>
-                  <input type="number" min="0.5" max="28" step="${stepVal}" value="${sp.cutB}" data-room-notch="t_arm_b"/>
+                  <label for="insp-notch-t-armb">${armBLabel}</label>
+                  <input id="insp-notch-t-armb" type="number" min="0.5" max="28" step="${stepVal}" value="${sp.cutB}" data-room-notch="t_arm_b"/>
                 </div>
               </div>`;
           }
@@ -17881,11 +19671,12 @@ export class RoomSnapCard extends BaseHTMLElement {
             ? `<div style="border-top:1px solid var(--fs-divider);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
                  <div class="lookup-box" data-role="add-entity-box">
                    <div class="insp-field">
-                     <label>Add Entity to Room</label>
+                     <label for="insp-add-entity-search">Add Entity to Room</label>
                      <div class="lookup-input-wrap">
                        <input
+                         id="insp-add-entity-search"
                          type="text"
-                         placeholder="+ Add entity, scene, script, or helper…"
+                         placeholder="Search entity, scene, script, or helper…"
                          value="${escapeHtml(lookupRawQuery)}"
                          data-role="add-entity-search"
                          autocomplete="off"
@@ -17894,11 +19685,12 @@ export class RoomSnapCard extends BaseHTMLElement {
                          type="button"
                          class="icon-btn lookup-clear-btn"
                          data-action="clear-add-entity-search"
+                         data-haptic="light"
                          title="Clear search"
                          aria-label="Clear search"
                          style="${lookupRawQuery ? "" : "display:none;"}"
                        >
-                         <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
+                         <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
                        </button>
                      </div>
                    </div>
@@ -17917,9 +19709,14 @@ export class RoomSnapCard extends BaseHTMLElement {
                         </div>`
                      : `
                        <div class="insp-field">
-                         <input type="text" placeholder="Filter room entities…" value="${escapeHtml(
-                           this._entitySearchQuery
-                         )}" data-role="entity-search" autocomplete="off"/>
+                         <input
+                           type="text"
+                           placeholder="Filter room entities…"
+                           aria-label="Filter room entities"
+                           value="${escapeHtml(this._entitySearchQuery)}"
+                           data-role="entity-search"
+                           autocomplete="off"
+                         />
                        </div>
                        <div data-role="room-entity-lists-slot" style="display:flex;flex-direction:column;gap:6px;">
                          ${renderFilteredEntityListsHtml(this._entitySearchQuery)}
@@ -17938,6 +19735,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       ?.addEventListener("change", (ev) => {
         const nextRoomId = ev.target.value;
         if (!nextRoomId || nextRoomId === roomId) return;
+        this._haptic("selection");
         const targetFl = roomFloorLookup.get(nextRoomId);
         if (targetFl && !model.targetFloorLocked) {
           this._activeFloorId = targetFl;
@@ -17980,6 +19778,7 @@ export class RoomSnapCard extends BaseHTMLElement {
     });
 
     panel.querySelector('[data-action="relink-area"]')?.addEventListener("change", (ev) => {
+      this._haptic("selection");
       const targetVal = ev.target.value;
       const before = deepClone(this._workingConfig);
       let nextId = null;
@@ -18040,6 +19839,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       });
     });
     panel.querySelector('[data-room-field="connects_to_floor"]')?.addEventListener("change", (ev) => {
+      this._haptic("selection");
       mutateRoom((r) => {
         r.connects_to_floor = ev.target.value || null;
       });
@@ -18126,6 +19926,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       mutateRoom((r) => { r.wall_height = Math.min(3, Math.max(0.6, cleanNumber(ev.target.value, 2))); });
     });
     panel.querySelector('[data-room-field="shape"]')?.addEventListener("change", (ev) => {
+      this._haptic("selection");
       const nextShape = ROOM_SHAPES.includes(ev.target.value) ? ev.target.value : "rect";
       mutateRoom((r) => {
         const prevFamily = String(r.shape || "rect").split("-")[0];
@@ -18267,6 +20068,7 @@ export class RoomSnapCard extends BaseHTMLElement {
       });
     }
     panel.querySelector('[data-room-field="floor_id"]')?.addEventListener("change", (ev) => {
+      this._haptic("selection");
       mutateRoom((r) => {
         r.floor_id = ev.target.value;
         this._activeFloorId = ev.target.value;
@@ -18362,6 +20164,7 @@ export class RoomSnapCard extends BaseHTMLElement {
         layoutSel.addEventListener("change", (ev) => {
           const surfKey = layoutSel.dataset.surfaceLayout;
           if (!surfKey) return;
+          this._haptic("selection");
           const modes = getLayoutModesForSurface(surfKey);
           const fallback = isWallSurface(surfKey) ? "spread" : "auto";
           const nextMode = modes.some((m) => m.value === ev.target.value)
@@ -18560,6 +20363,7 @@ export class RoomSnapCard extends BaseHTMLElement {
 
       for (const sel of rootEl.querySelectorAll("[data-elev-entity]")) {
         sel.addEventListener("change", (ev) => {
+          this._haptic("selection");
           const eId = sel.dataset.elevEntity;
           const nextSurf = normalizeEntitySurface(ev.target.value, eId.split(".")[0]);
           const before = deepClone(this._workingConfig);
@@ -18599,122 +20403,161 @@ export class RoomSnapCard extends BaseHTMLElement {
   }
 
   _renderRoomPopover() {
-    const pop = this.shadowRoot?.querySelector('[data-role="room-popover"]');
-    const viewport = this.shadowRoot?.querySelector('[data-role="viewport"]');
-    if (!pop || !viewport) return;
+    const dlg = this.shadowRoot?.querySelector('[data-role="room-modal"]');
+    if (!dlg) return;
+
+    const titleEl = dlg.querySelector('[data-role="room-modal-title"]');
+    const bodyEl = dlg.querySelector('[data-role="room-modal-body"]');
+    const toggleBtn = dlg.querySelector('[data-modal-action="toggle-lights"]');
+
+    const closeRoomModal = () => {
+      if (dlg.open) {
+        try {
+          dlg.close();
+        } catch (_) {
+          dlg.removeAttribute("open");
+        }
+      }
+      if (titleEl) titleEl.textContent = "";
+      if (bodyEl) bodyEl.replaceChildren();
+      if (toggleBtn) toggleBtn.hidden = true;
+    };
 
     if (!this._roomSummaryPopover || this._buildMode) {
-      pop.dataset.hidden = "true";
-      pop.innerHTML = "";
+      closeRoomModal();
       return;
     }
 
     const room = this._findRoomModel(this._roomSummaryPopover.roomId);
     if (!room) {
-      pop.dataset.hidden = "true";
+      closeRoomModal();
       return;
     }
 
-    const vRect = viewport.getBoundingClientRect();
-    const left = Math.min(Math.max(12, this._roomSummaryPopover.x - 95), Math.max(12, vRect.width - 230));
-    const top = Math.min(Math.max(48, this._roomSummaryPopover.y - 30), Math.max(48, vRect.height - 150));
-
-    const lights = (room.allEntities || []).filter((e) => e.domain === "light" && !e.entity_id.startsWith("demo."));
+    const lights = (room.allEntities || []).filter(
+      (e) => e.domain === "light" && !e.entity_id.startsWith("demo.")
+    );
     const lightsOn = lights.filter((e) => e.isActive).length;
 
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
-    pop.dataset.hidden = "false";
-    pop.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <strong style="font-size:13px;">${escapeHtml(room.name)}</strong>
-        <button type="button" class="icon-btn" data-action="close-pop" aria-label="Close">
-          <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
-        </button>
-      </div>
-      <div style="font-size:12px;color:var(--fs-muted);">
-        ${room.climateSummary ? `Climate: <strong>${escapeHtml(room.climateSummary)}</strong> · ` : ""}
-        Pins: <strong>${room.entities?.length || 0}</strong>
-        ${lights.length > 0 ? ` · Lights: <strong>${lightsOn}/${lights.length}</strong>` : ""}
-      </div>
-      ${
-        lights.length > 0
-          ? `<button type="button" class="pill-btn" data-action="pop-toggle-lights" style="justify-content:center;border:1px solid var(--fs-divider);">
-               ${lightsOn > 0 ? "Turn Off Room Lights" : "Turn On Room Lights"}
-             </button>`
-          : ""
-      }
-    `;
+    if (titleEl) {
+      titleEl.textContent = room.name || "Room";
+    }
 
-    pop.querySelector('[data-action="close-pop"]')?.addEventListener("click", () => {
-      this._roomSummaryPopover = null;
-      this._renderRoomPopover();
-    });
-    pop.querySelector('[data-action="pop-toggle-lights"]')?.addEventListener("click", () => {
-      if (this._hass && typeof this._hass.callService === "function") {
-        this._hass.callService("light", lightsOn > 0 ? "turn_off" : "turn_on", {
-          entity_id: lights.map((l) => l.entity_id),
-        });
+    if (toggleBtn) {
+      if (lights.length > 0) {
+        const toggleLabel = lightsOn > 0 ? "Turn Off Room Lights" : "Turn On Room Lights";
+        toggleBtn.hidden = false;
+        toggleBtn.setAttribute("aria-label", toggleLabel);
+        toggleBtn.setAttribute("title", toggleLabel);
+        const iconEl = toggleBtn.querySelector("ha-icon");
+        if (iconEl) {
+          iconEl.setAttribute(
+            "icon",
+            lightsOn > 0 ? "mdi:lightbulb-group-off-outline" : "mdi:lightbulb-group-outline"
+          );
+        }
+      } else {
+        toggleBtn.hidden = true;
       }
-      this._roomSummaryPopover = null;
-      this._renderRoomPopover();
-    });
+    }
+
+    if (bodyEl) {
+      bodyEl.replaceChildren();
+      const statsWrap = document.createElement("div");
+      statsWrap.className = "room-modal-stats";
+
+      const appendChip = (iconName, labelText) => {
+        const chip = document.createElement("div");
+        chip.className = "room-modal-stat-chip";
+        const ic = document.createElement("ha-icon");
+        ic.setAttribute("icon", iconName);
+        ic.setAttribute("aria-hidden", "true");
+        const txt = document.createElement("span");
+        txt.textContent = labelText;
+        chip.append(ic, txt);
+        statsWrap.appendChild(chip);
+      };
+
+      if (room.climateSummary) {
+        appendChip("mdi:thermometer", room.climateSummary);
+      }
+      const pinCount = room.entities?.length || 0;
+      appendChip("mdi:map-marker-radius-outline", `${pinCount} ${pinCount === 1 ? "Pin" : "Pins"}`);
+      if (lights.length > 0) {
+        appendChip(
+          lightsOn > 0 ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-outline",
+          `${lightsOn}/${lights.length} Lights`
+        );
+      }
+      bodyEl.appendChild(statsWrap);
+    }
+
+    if (!dlg.open) {
+      try {
+        if (typeof dlg.showModal === "function") {
+          dlg.showModal();
+        } else {
+          dlg.setAttribute("open", "");
+        }
+      } catch (_) {
+        dlg.setAttribute("open", "");
+      }
+    }
   }
 
   _renderConfirmPopover() {
-    const pop = this.shadowRoot?.querySelector('[data-role="confirm-popover"]');
-    const viewport = this.shadowRoot?.querySelector('[data-role="viewport"]');
-    if (!pop || !viewport) return;
+    const dlg = this.shadowRoot?.querySelector('[data-role="confirm-modal"]');
+    if (!dlg) return;
+
+    const titleEl = dlg.querySelector('[data-role="confirm-modal-title"]');
+    const bodyEl = dlg.querySelector('[data-role="confirm-modal-body"]');
+    const confirmBtn = dlg.querySelector('[data-modal-action="confirm"]');
 
     if (!this._confirmActionPopover) {
-      pop.dataset.hidden = "true";
-      pop.dataset.danger = "false";
-      pop.innerHTML = "";
+      if (dlg.open) {
+        try {
+          dlg.close();
+        } catch (_) {
+          dlg.removeAttribute("open");
+        }
+      }
+      dlg.dataset.danger = "false";
+      if (titleEl) titleEl.textContent = "";
+      if (bodyEl) bodyEl.replaceChildren();
       return;
     }
 
     const state = this._confirmActionPopover;
-    const vRect = viewport.getBoundingClientRect();
-    const left = Math.min(Math.max(12, state.x - 105), Math.max(12, vRect.width - 274));
-    const top = Math.min(Math.max(48, state.y - 34), Math.max(48, vRect.height - 150));
-
-    pop.dataset.danger = state.danger ? "true" : "false";
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
-    pop.dataset.hidden = "false";
-    pop.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <strong style="font-size:13px;">${escapeHtml(state.title)}</strong>
-        <button type="button" class="icon-btn" data-action="cancel-confirm-icon" aria-label="Close">
-          <svg viewBox="0 0 24 24"><path d="${MDI_PATHS.close}"/></svg>
-        </button>
-      </div>
-      ${
-        state.subtitle
-          ? `<div style="font-size:12px;color:var(--fs-muted);">${escapeHtml(state.subtitle)}</div>`
-          : ""
+    dlg.dataset.danger = state.danger ? "true" : "false";
+    if (titleEl) {
+      titleEl.textContent = state.title || "Confirm";
+    }
+    if (confirmBtn) {
+      const lbl = state.confirmLabel || "Confirm";
+      confirmBtn.setAttribute("aria-label", lbl);
+      confirmBtn.setAttribute("title", lbl);
+    }
+    if (bodyEl) {
+      bodyEl.replaceChildren();
+      if (state.subtitle) {
+        const sub = document.createElement("p");
+        sub.className = "confirm-modal-subtitle";
+        sub.textContent = state.subtitle;
+        bodyEl.appendChild(sub);
       }
-      <div class="confirm-actions">
-        <button type="button" class="confirm-btn" data-action="cancel-confirm">Cancel</button>
-        <button type="button" class="confirm-btn ${
-          state.danger ? "danger" : "primary"
-        }" data-action="accept-confirm">${escapeHtml(state.confirmLabel || "Confirm")}</button>
-      </div>
-    `;
+    }
 
-    const dismiss = () => {
-      this._confirmActionPopover = null;
-      this._renderConfirmPopover();
-    };
-    pop.querySelector('[data-action="cancel-confirm-icon"]')?.addEventListener("click", dismiss);
-    pop.querySelector('[data-action="cancel-confirm"]')?.addEventListener("click", dismiss);
-    pop.querySelector('[data-action="accept-confirm"]')?.addEventListener("click", () => {
-      const cb = state.onConfirm;
-      dismiss();
-      if (typeof cb === "function") {
-        cb();
+    if (!dlg.open) {
+      try {
+        if (typeof dlg.showModal === "function") {
+          dlg.showModal();
+        } else {
+          dlg.setAttribute("open", "");
+        }
+      } catch (_) {
+        dlg.setAttribute("open", "");
       }
-    });
+    }
   }
 
   _scheduleKioskIdleReset() {

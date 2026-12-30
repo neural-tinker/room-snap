@@ -4,6 +4,18 @@ All notable changes to **RoomSnap** (`room-snap`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-12-30
+
+### Added
+- Top-of-drawer **Admin Lock** (`admin_lock: true` by default, visible exclusively to Home Assistant Admins) to restrict card configuration and hide the live Settings Gear from non-admin household/kiosk accounts.
+- **Home Assistant Companion App Haptics** (`haptics: true` by default) dispatching tactile feedback via `window` `CustomEvent("haptic")` across all 7 official intents (`light`, `medium`, `heavy`, `selection`, `success`, `warning`, `failure`) with zero audio output.
+- Tailored 2-story interactive **GitHub Pages Live Demo** (`docs/`) featuring 1-click view presets (`Full Home`, `2-Story Exploded`, `Single Room`, `Build Mode`) and live Home Controls for lights, motorized window shades, front door/deadbolt sensors, and room climate.
+
+### Changed
+- Upgraded card toolbars, utility controls, Parts Box, Placement Banner, and Build Detail Inspector to **MDI-first `<ha-icon>`** iconography with hover tooltips and ARIA labels while keeping descriptive text labels in the Settings Drawer.
+- Migrated Room Summary and 2-step sensitive-action confirmation dialogs to native-themed Top-Layer `<dialog class="ha-modal">` sheets compliant with Home Assistant Modal & Icon-First UI standards (`MODAL-*`).
+- Hardened Home Assistant Well-Behaved Card (`WB-*`) compliance including logical `inset-inline-end` drawer positioning, focus-stable `hass` signature diffing, and symmetrical lifecycle cleanup.
+
 ## [1.0.4] - 2026-12-07
 
 ### Added
@@ -12,7 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - Replaced read-only `lovelace/config` dashboard scanning in `<room-snap-editor>` **Copy Layout Into This Card** with a card-owned `frontend/*_system_data` blueprint index (`room_snap_blueprint_index`), ensuring `0` `lovelace/config` or `lovelace/config/save` calls across the entire bundle.
 - Encapsulated temporary config-export `<a download>` and clipboard-fallback `<textarea>` nodes strictly inside Shadow DOM (`this.shadowRoot`) for 100% Home Assistant Well-Behaved Card (`WB-CONTAINER`) compliance.
-
 
 ## [1.0.3] - 2026-11-28
 

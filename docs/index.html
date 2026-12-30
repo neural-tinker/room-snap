@@ -1,10 +1,11 @@
 <!doctype html>
+<!-- forge-custom-sandbox -->
 <html lang="en" data-ha-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>RoomSnap — Interactive Home Assistant Sandbox</title>
-  <meta name="description" content="Interactive static GitHub Pages sandbox for RoomSnap (v1.0.4) with in-memory Home Assistant entities and simulated backend." />
+  <title>RoomSnap — Interactive 2.5D Floorplan Sandbox</title>
+  <meta name="description" content="Interactive static GitHub Pages sandbox for RoomSnap (v1.0.5) featuring a live 2-story smart home floorplan, Spatial Build Mode, and Admin Lock." />
   <style>
     :root,
     html[data-ha-theme="light"] {
@@ -499,7 +500,7 @@
       <span class="sbx-brand-icon" id="sbx-brand-icon" aria-hidden="true">HA</span>
       <div class="sbx-title-wrap">
         <h1 class="sbx-title" id="sbx-title">RoomSnap</h1>
-        <span class="sbx-pill" id="sbx-version-pill">v1.0.4</span>
+        <span class="sbx-pill" id="sbx-version-pill">v1.0.5</span>
         <span class="sbx-pill" id="sbx-mode-pill" data-kind="card">Static HA Sandbox</span>
       </div>
     </div>
@@ -510,7 +511,7 @@
         <select class="sbx-select" id="sbx-card-switcher" aria-label="Active Card Bundle"></select>
       </label>
 
-      <label class="sbx-ctrl-inline" id="sbx-user-switcher-wrap" hidden>
+      <label class="sbx-ctrl-inline" id="sbx-user-switcher-wrap">
         <span>User</span>
         <select class="sbx-select" id="sbx-user-switcher" data-sandbox-control="user-role" aria-label="Simulated Home Assistant User">
           <option value="admin">Alex (Admin)</option>
@@ -569,10 +570,10 @@
     <aside class="sbx-sidebar" aria-label="Simulated Home Assistant Environment">
       <div class="sbx-tabs" role="tablist">
         <button type="button" class="sbx-tab" role="tab" data-tab="entities" aria-selected="true">
-          Fake Entities (5)
+          Home Controls
         </button>
         <button type="button" class="sbx-tab" role="tab" data-tab="backend" aria-selected="false" id="sbx-backend-tab-btn">
-          Backend &amp; Config
+          Card Config
         </button>
         <button type="button" class="sbx-tab" role="tab" data-tab="logs" aria-selected="false">
           Call Log
